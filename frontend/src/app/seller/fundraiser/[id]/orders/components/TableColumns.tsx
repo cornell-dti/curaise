@@ -637,6 +637,34 @@ export const getColumns = (
     },
   },
   {
+    id: "referrer",
+    // Blank when the order has no referrer, so the search box and the
+    // "No referral" filter option both work off the same value.
+    accessorFn: (row) => row.referral?.referrer.name ?? "",
+    header: ({ column }) => {
+      return (
+        <Button
+          variant="ghost"
+          className="flex h-auto w-full justify-center whitespace-normal px-1 py-1 text-center leading-tight"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        >
+          Referred By
+          <ArrowUpDown className="ml-1 h-3 w-3" />
+        </Button>
+      );
+    },
+    filterFn: matchesSelectedOption,
+    cell: ({ row }) => (
+      <div className="flex items-center justify-center text-center leading-tight">
+        {row.original.referral ? (
+          row.original.referral.referrer.name
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        )}
+      </div>
+    ),
+  },
+  {
     accessorKey: "paymentMethod",
     header: ({ column }) => {
       return (

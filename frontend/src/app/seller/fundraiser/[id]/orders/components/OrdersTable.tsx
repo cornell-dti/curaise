@@ -159,11 +159,26 @@ export function OrdersTable<TValue>({
 		}));
 	};
 
+	// One option per referrer on these orders, then "No referral" (the referrer
+	// column is blank for orders without one)
+	const getReferrerOptions = (orders: Order[]) => {
+		const names = new Set<string>();
+		orders.forEach((order) => {
+			if (order.referral) names.add(order.referral.referrer.name);
+		});
+		return [
+			...Array.from(names)
+				.sort((a, b) => a.localeCompare(b))
+				.map((name) => ({ label: name, value: name })),
+			{ label: "No referral", value: "" },
+		];
+	};
+
 	return (
 		<div className="space-y-4">
 			<div className="flex items-center py-4">
 				<Input
-					placeholder="Filter by name, netID, or order ID"
+					placeholder="Filter by name, netID, referrer, or order ID"
 					value={globalFilter}
 					onChange={(e) => table.setGlobalFilter(e.target.value)}
 					className="max-w-sm rounded-lg border border-solid border-[#68b0ab]"
@@ -176,6 +191,13 @@ export function OrdersTable<TValue>({
 						column={table.getColumn("orderDetails")}
 						title="Item(s)"
 						options={getUniqueItems(data)}
+					/>
+				)}
+				{table.getColumn("referrer") && data.length > 0 && (
+					<DataTableFacetedFilter
+						column={table.getColumn("referrer")}
+						title="Referred By"
+						options={getReferrerOptions(data)}
 					/>
 				)}
 				{table.getColumn("paymentMethod") && (
