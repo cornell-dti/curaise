@@ -200,15 +200,44 @@ export function OrdersTable<TValue>({
 
 	return (
 		<div className="space-y-4">
-			<div className="flex items-center py-4">
+			{/* Search on the left, table actions on the right. When the row is too
+			    narrow the actions drop below the search, still on one line. */}
+			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pt-4">
 				<Input
 					placeholder="Filter by name, netID, referrer, or order ID"
 					value={globalFilter}
 					onChange={(e) => table.setGlobalFilter(e.target.value)}
-					className="max-w-sm rounded-lg border border-solid border-[#68b0ab]"
+					className="min-w-0 max-w-sm flex-[1_1_16rem] rounded-lg border border-solid border-[#68b0ab]"
 				/>
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+					<label className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
+						<Switch
+							checked={showReferrer}
+							onCheckedChange={toggleShowReferrer}
+						/>
+						Show referrer
+					</label>
+					{/* Export and Reset stay together when a phone-width row wraps */}
+					<div className="flex items-center gap-2">
+						<ExportButton
+							orders={exportRows.map((row) => row.original)}
+							fundraiserName={fundraiserName}
+							label={
+								selectedCount > 0
+									? `Export ${selectedCount} selected`
+									: "Export"
+							}
+						/>
+						<Button
+							variant="outline"
+							onClick={resetFilters}
+							className="rounded-lg border border-solid border-[#68b0ab]">
+							Reset
+						</Button>
+					</div>
+				</div>
 			</div>
-			<div className="flex flex-wrap items-center gap-4">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-3">
 				{/* Same order as the columns they filter appear in the table */}
 				{table.getColumn("orderDetails") && data.length > 0 && (
 					<DataTableFacetedFilter
@@ -256,33 +285,11 @@ export function OrdersTable<TValue>({
 						]}
 					/>
 				)}
-				<p className="text-sm text-muted-foreground" aria-live="polite">
+				<p
+					className="whitespace-nowrap text-sm text-muted-foreground"
+					aria-live="polite">
 					{countLabel}
 				</p>
-				<div className="ml-auto flex items-center gap-2">
-					<label className="mr-2 inline-flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-						<Switch
-							checked={showReferrer}
-							onCheckedChange={toggleShowReferrer}
-						/>
-						Show referrer
-					</label>
-					<ExportButton
-						orders={exportRows.map((row) => row.original)}
-						fundraiserName={fundraiserName}
-						label={
-							selectedCount > 0
-								? `Export ${selectedCount} selected`
-								: "Export"
-						}
-					/>
-					<Button
-						variant="outline"
-						onClick={resetFilters}
-						className="rounded-lg border border-solid border-[#68b0ab]">
-						Reset
-					</Button>
-				</div>
 			</div>
 
 			<div className="rounded-md border">
