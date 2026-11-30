@@ -37,6 +37,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { ExportButton } from "./ExportButton";
 import { DataTableFacetedFilter } from "./DataTableFacetedFilter";
 import { z } from "zod";
@@ -47,6 +48,8 @@ type Order = z.infer<typeof CompleteOrderSchema>;
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 // Page size used for the "All" option: larger than any fundraiser's order list
 const ALL_ROWS_PAGE_SIZE = 100_000;
+// Remembers whether this seller keeps the Referred By column on screen
+const SHOW_REFERRER_KEY = "curaise:orders:showReferrer";
 
 interface OrderTableProps<TValue> {
 	columns: ColumnDef<Order, TValue>[];
@@ -69,6 +72,27 @@ export function OrdersTable<TValue>({
 	});
 	const goToFirstPage = () =>
 		setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+
+	// The Referred By column can be hidden to save width. Hiding it only removes
+	// it from view: the search box and the Referred By filter keep working.
+	const [showReferrer, setShowReferrer] = useState(true);
+	useEffect(() => {
+		try {
+			if (localStorage.getItem(SHOW_REFERRER_KEY) === "false") {
+				setShowReferrer(false);
+			}
+		} catch {
+			// Storage unavailable (private window): keep the default
+		}
+	}, []);
+	const toggleShowReferrer = (checked: boolean) => {
+		setShowReferrer(checked);
+		try {
+			localStorage.setItem(SHOW_REFERRER_KEY, String(checked));
+		} catch {
+			// Storage unavailable: the choice just won't be remembered
+		}
+	};
 
 	const table = useReactTable({
 		data,
@@ -102,9 +126,9 @@ export function OrdersTable<TValue>({
 			goToFirstPage();
 		},
 		onRowSelectionChange: setRowSelection,
-		// The id column is only there so the search box can match order IDs
-		initialState: { columnVisibility: { id: false } },
 		state: {
+			// The id column is only there so the search box can match order IDs
+			columnVisibility: { id: false, referrer: showReferrer },
 			sorting,
 			columnFilters,
 			globalFilter,
@@ -235,7 +259,14 @@ export function OrdersTable<TValue>({
 				<p className="text-sm text-muted-foreground" aria-live="polite">
 					{countLabel}
 				</p>
-				<div className="ml-auto space-x-2">
+				<div className="ml-auto flex items-center gap-2">
+					<label className="mr-2 inline-flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+						<Switch
+							checked={showReferrer}
+							onCheckedChange={toggleShowReferrer}
+						/>
+						Show referrer
+					</label>
 					<ExportButton
 						orders={exportRows.map((row) => row.original)}
 						fundraiserName={fundraiserName}
