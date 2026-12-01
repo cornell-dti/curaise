@@ -22,7 +22,6 @@ const fetchOrder = authFetcher(CompleteOrderSchema);
 
 interface OrdersContextValue {
   orders: Order[];
-  reloadOrders: () => Promise<void>;
   setOrderPickedUp: (orderId: string, pickedUp: boolean) => void;
   setOrderPaymentConfirmed: (orderId: string) => void;
 }
@@ -43,6 +42,10 @@ export function OrdersProvider({
 }) {
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const supabase = useMemo(() => createClient(), []);
+
+  useEffect(() => {
+    setOrders(initialOrders);
+  }, [initialOrders]);
 
   const reloadOrders = useCallback(async () => {
     try {
@@ -176,8 +179,8 @@ export function OrdersProvider({
   }, [fundraiserId, token, supabase, reloadOrders]);
 
   const value = useMemo(
-    () => ({ orders, reloadOrders, setOrderPickedUp, setOrderPaymentConfirmed }),
-    [orders, reloadOrders, setOrderPickedUp, setOrderPaymentConfirmed]
+    () => ({ orders, setOrderPickedUp, setOrderPaymentConfirmed }),
+    [orders, setOrderPickedUp, setOrderPaymentConfirmed]
   );
 
   return (

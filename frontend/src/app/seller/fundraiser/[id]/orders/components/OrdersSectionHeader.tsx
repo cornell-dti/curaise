@@ -4,7 +4,6 @@ import { ManualOrderModal } from "./ManualOrderModal";
 import { CompleteItemSchema } from "common";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
-import { useOrders } from "./OrdersProvider";
 
 type Item = z.infer<typeof CompleteItemSchema>;
 
@@ -22,12 +21,10 @@ export function OrdersSectionHeader({
   isPast,
 }: OrdersSectionHeaderProps) {
   const router = useRouter();
-  const { reloadOrders } = useOrders();
 
   // When new order is created, resfresh as the orders list will be updated
   const handleOrderCreated = () => {
     router.refresh();
-    void reloadOrders();
   };
 
   return (

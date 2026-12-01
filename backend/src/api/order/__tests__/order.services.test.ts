@@ -7,9 +7,6 @@ import {
   recordOrderPaymentMismatch,
   getUnremindedUnpaidOrders,
 } from "../order.services";
-import * as fundraiserServices from "../../fundraiser/fundraiser.services";
-
-jest.mock("../../fundraiser/fundraiser.services");
 
 const orderId = "323e4567-e89b-12d3-a456-426614174000";
 const fundraiserId = "423e4567-e89b-12d3-a456-426614174000";
@@ -185,7 +182,7 @@ describe("Order Services", () => {
         { paymentStatus: "CONFIRMED" as const, paymentMethod: "VENMO" as const },
       ],
     ])(
-      "should confirm the order, refreshing the cache (paymentMethod=%s)",
+      "should confirm the order (paymentMethod=%s)",
       async (paymentMethod, expectedData) => {
         prismaMock.order.findUnique.mockResolvedValue({
           ...createMockOrder({ id: orderId }),
@@ -204,13 +201,10 @@ describe("Order Services", () => {
           expect.objectContaining({ where: { id: orderId }, data: expectedData })
         );
         expect(result).toEqual(confirmedOrder);
-        expect(
-          fundraiserServices.updateCacheForOrderConfirmation
-        ).toHaveBeenCalledWith(fundraiserId, confirmedOrder);
       }
     );
 
-    it("should not update or re-count the cache when the order is already confirmed", async () => {
+    it("should not update the order when it is already confirmed", async () => {
       prismaMock.order.findUnique.mockResolvedValue({
         ...createMockOrder({ id: orderId, paymentStatus: "CONFIRMED" }),
         items: [],
@@ -226,9 +220,6 @@ describe("Order Services", () => {
 
       expect(result).toEqual(existingOrder);
       expect(prismaMock.order.update).not.toHaveBeenCalled();
-      expect(
-        fundraiserServices.updateCacheForOrderConfirmation
-      ).not.toHaveBeenCalled();
     });
 
     it("should reject when a limited item is already sold out", async () => {
