@@ -5,7 +5,6 @@ import {
   DeleteAnnouncementRouteParams,
   PickupEventRouteParams,
   ApproveReferralRouteParams,
-  AnalyticsQueryParams,
 } from "./fundraiser.types";
 import {
   CreateFundraiserBody,
@@ -30,7 +29,6 @@ import {
   deleteFundraiserItemHandler,
   createAnnouncementHandler,
   deleteAnnouncementHandler,
-  getFundraiserAnalyticsHandler,
   createPickupEventHandler,
   updatePickupEventHandler,
   deletePickupEventHandler,
@@ -155,13 +153,6 @@ fundraiserRouter.delete(
   validate({ params: DeleteAnnouncementRouteParams }),
   authenticate,
   asyncHandler(deleteAnnouncementHandler)
-);
-
-fundraiserRouter.get(
-  "/:id/analytics",
-  validate({ params: FundraiserRouteParams, query: AnalyticsQueryParams }),
-  authenticate,
-  asyncHandler(getFundraiserAnalyticsHandler)
 );
 
 fundraiserRouter.get(

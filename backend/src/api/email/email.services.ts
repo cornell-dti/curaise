@@ -85,8 +85,8 @@ export const updateOrderPaymentStatus = async (
   }
 
   try {
-    // Route through confirmOrderPayment so the inventory check and
-    // analytics cache refresh that manual confirmation gets also apply here.
+    // Route through confirmOrderPayment so the inventory check that manual
+    // confirmation gets also applies here.
     return await confirmOrderPayment(orderId, "VENMO");
   } catch (error) {
     throw new Error(
