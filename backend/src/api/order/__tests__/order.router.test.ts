@@ -11,6 +11,11 @@ import {
 } from "../../../__tests__";
 
 jest.mock("../../../utils/email", () => ({}));
+// Analytics cache is out of scope here; keep it from touching memcached.
+jest.mock("../../fundraiser/fundraiser.services", () => ({
+  ...jest.requireActual("../../fundraiser/fundraiser.services"),
+  updateCacheForOrderPickup: jest.fn(),
+}));
 
 const adminId = "123e4567-e89b-12d3-a456-426614174000";
 const buyerId = "123e4567-e89b-12d3-a456-426614174001";
@@ -270,6 +275,101 @@ describe("Order Router E2E Tests", () => {
         .expect(400);
 
       expect(response.body.message).toContain("Invalid schema");
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("POST /api/order/:id/undo-pickup", () => {
+    const url = `/api/order/${orderId}/undo-pickup`;
+    const now = new Date("2026-12-01T12:00:00.000Z");
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now, doNotFake: ["nextTick", "setImmediate"] });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const secondsAgo = (s: number) => new Date(now.getTime() - s * 1000);
+
+    // Both lookups (handler's getOrder and the service's own check) see the
+    // same row.
+    const mockPickedUpOrder = (pickedUpAt: Date | null, updatedAt: Date) => {
+      const order = fullOrder({ pickedUp: true, pickedUpAt, updatedAt });
+      prismaMock.order.findUnique.mockResolvedValue(order as any);
+      prismaMock.order.update.mockResolvedValue(
+        fullOrder({ pickedUp: false, pickedUpAt: null, updatedAt: now }) as any
+      );
+    };
+
+    it("should undo a pickup marked within the last minute and clear pickedUpAt", async () => {
+      signInAs(adminId);
+      mockPickedUpOrder(secondsAgo(10), secondsAgo(10));
+
+      const response = await request(app)
+        .post(url)
+        .set("Authorization", "Bearer valid-token")
+        .expect(200);
+
+      expect(response.body.message).toBe("Order pickup undone");
+      expect(response.body.data.pickedUp).toBe(false);
+      expect(prismaMock.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { pickedUp: false, pickedUpAt: null },
+        })
+      );
+    });
+
+    it("should not reopen the undo window when the referrer was just changed", async () => {
+      // Picked up days ago; updatedAt was bumped seconds ago by a referrer edit.
+      signInAs(adminId);
+      mockPickedUpOrder(
+        new Date("2026-11-28T12:00:00.000Z"),
+        secondsAgo(5)
+      );
+
+      const response = await request(app)
+        .post(url)
+        .set("Authorization", "Bearer valid-token")
+        .expect(400);
+
+      expect(response.body.message).toBe(
+        "You are no longer eligible to change pickup status."
+      );
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+
+    it("should reject an undo more than a minute after pickup", async () => {
+      signInAs(adminId);
+      mockPickedUpOrder(secondsAgo(61), secondsAgo(61));
+
+      await request(app)
+        .post(url)
+        .set("Authorization", "Bearer valid-token")
+        .expect(400);
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+
+    it("should reject an undo for a picked-up order with no pickedUpAt", async () => {
+      signInAs(adminId);
+      mockPickedUpOrder(null, secondsAgo(5));
+
+      await request(app)
+        .post(url)
+        .set("Authorization", "Bearer valid-token")
+        .expect(400);
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+
+    it("should return 403 for a non-admin", async () => {
+      signInAs(buyerId);
+      mockPickedUpOrder(secondsAgo(10), secondsAgo(10));
+
+      await request(app)
+        .post(url)
+        .set("Authorization", "Bearer valid-token")
+        .expect(403);
       expect(prismaMock.order.update).not.toHaveBeenCalled();
     });
   });

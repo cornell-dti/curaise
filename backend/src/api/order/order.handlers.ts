@@ -13,6 +13,7 @@ import {
   updateOrderReferral,
   InvalidOrderReferralError,
 } from "./order.services";
+import { isWithinPickupUndoWindow } from "./order.pickup";
 import {
   BasicOrderSchema,
   CompleteOrderSchema,
@@ -211,8 +212,8 @@ export const undoOrderPickupHandler = async (
   }
 
   // Ensure order is trying to be undone within 1 minute
-  const elapsedMs = Date.now() - new Date(order.updatedAt).getTime();
-  if (elapsedMs > 60_000) {
+  // (measured from pickedUpAt, so editing e.g. the referrer doesn't reopen it)
+  if (!isWithinPickupUndoWindow(order.pickedUpAt)) {
     res
       .status(400)
       .json({ message: "You are no longer eligible to change pickup status." });

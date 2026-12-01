@@ -8,7 +8,10 @@ import {
   getUnremindedUnpaidOrders,
   updateOrderReferral,
   InvalidOrderReferralError,
+  completeOrderPickup,
+  undoOrderPickup,
 } from "../order.services";
+import { isWithinPickupUndoWindow } from "../order.pickup";
 import * as fundraiserServices from "../../fundraiser/fundraiser.services";
 
 jest.mock("../../fundraiser/fundraiser.services");
@@ -116,6 +119,97 @@ describe("Order Services", () => {
           }),
         })
       );
+    });
+  });
+
+  describe("pickedUpAt", () => {
+    const itemId = "523e4567-e89b-12d3-a456-426614174000";
+    const now = new Date("2026-12-01T12:00:00.000Z");
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now, doNotFake: ["nextTick", "setImmediate"] });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("createOrder stamps pickedUpAt only when marked as picked up", async () => {
+      prismaMock.item.findMany.mockResolvedValue([
+        { id: itemId, limit: null, name: "Cookie" },
+      ] as any);
+      (prismaMock.orderItems.groupBy as unknown as jest.Mock).mockResolvedValue(
+        []
+      );
+      prismaMock.order.create.mockResolvedValue(
+        createMockOrder({ id: orderId }) as any
+      );
+      const base = {
+        fundraiserId,
+        items: [{ itemId, quantity: 1 }],
+        payment_method: "OTHER" as const,
+        buyerId: "123e4567-e89b-12d3-a456-426614174000",
+      };
+
+      await createOrder({ ...base, markAsPickedUp: true });
+      expect(prismaMock.order.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ pickedUp: true, pickedUpAt: now }),
+        })
+      );
+
+      await createOrder(base);
+      expect(prismaMock.order.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ pickedUp: false, pickedUpAt: null }),
+        })
+      );
+    });
+
+    it("completeOrderPickup stamps pickedUpAt", async () => {
+      prismaMock.order.findUnique.mockResolvedValue({
+        id: orderId,
+        paymentStatus: "CONFIRMED",
+        pickedUp: false,
+        buyerName: null,
+        items: [],
+      } as any);
+      prismaMock.order.update.mockResolvedValue({
+        ...createMockOrder({ id: orderId, pickedUp: true, pickedUpAt: now }),
+        fundraiser: { id: fundraiserId },
+        items: [],
+      } as any);
+
+      await completeOrderPickup(orderId);
+
+      expect(prismaMock.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { pickedUp: true, pickedUpAt: now },
+        })
+      );
+    });
+
+    it("undoOrderPickup ignores updatedAt and uses pickedUpAt", async () => {
+      // Referrer edited just now (updatedAt), but picked up an hour ago.
+      prismaMock.order.findUnique.mockResolvedValue({
+        id: orderId,
+        pickedUp: true,
+        pickedUpAt: new Date(now.getTime() - 60 * 60_000),
+        updatedAt: now,
+        fundraiser: { id: fundraiserId },
+        paymentStatus: "CONFIRMED",
+      } as any);
+
+      await expect(undoOrderPickup(orderId)).resolves.toBeNull();
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+
+    it("isWithinPickupUndoWindow is true up to one minute after pickup", () => {
+      const nowMs = now.getTime();
+      expect(isWithinPickupUndoWindow(new Date(nowMs - 30_000), nowMs)).toBe(true);
+      expect(isWithinPickupUndoWindow(new Date(nowMs - 60_000), nowMs)).toBe(true);
+      expect(isWithinPickupUndoWindow(new Date(nowMs - 60_001), nowMs)).toBe(false);
+      expect(isWithinPickupUndoWindow(null, nowMs)).toBe(false);
     });
   });
 

@@ -10,6 +10,7 @@ import {
 import { Decimal } from "decimal.js";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { TZDate } from "@date-fns/tz";
+import { isWithinPickupUndoWindow } from "./order.pickup";
 
 // Pickup reminders are scheduled around the fundraiser's local calendar day,
 // which is always Eastern time regardless of the server's own timezone.
@@ -227,6 +228,7 @@ export const createOrder = async (
           paymentStatus:
             orderBody.payment_method === "VENMO" ? "PENDING" : "UNVERIFIABLE",
           pickedUp: orderBody.markAsPickedUp === true,
+          pickedUpAt: orderBody.markAsPickedUp === true ? new Date() : null,
           buyerName: orderBody.buyerName,
           buyerNetId: orderBody.buyerNetId,
           buyer: { connect: { id: orderBody.buyerId } },
@@ -331,6 +333,7 @@ export const completeOrderPickup = async (orderId: string) => {
         where: { id: orderId },
         data: {
           pickedUp: true,
+          pickedUpAt: new Date(),
         },
         include: {
           buyer: true,
@@ -403,7 +406,7 @@ export const undoOrderPickup = async (orderId: string) => {
     select: {
       id: true,
       pickedUp: true,
-      updatedAt: true,
+      pickedUpAt: true,
       fundraiser: { select: { id: true } },
       paymentStatus: true,
     },
@@ -412,16 +415,14 @@ export const undoOrderPickup = async (orderId: string) => {
   // If order doesn't exist, or isn't picked up already
   if (!existingOrder || !existingOrder.pickedUp) return null;
 
-  const nowMs = Date.now();
-  const pickedUpAtMs = new Date(existingOrder.updatedAt).getTime();
-  const elapsedMs = nowMs - pickedUpAtMs;
-  // After 1 minute, order can no longer be undone
-  if (elapsedMs > 60_000) return null;
+  // After 1 minute from being marked picked up, it can no longer be undone
+  if (!isWithinPickupUndoWindow(existingOrder.pickedUpAt)) return null;
 
   const order = await prisma.order.update({
     where: { id: orderId },
     data: {
       pickedUp: false,
+      pickedUpAt: null,
     },
     include: {
       buyer: true,
