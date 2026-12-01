@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { authFetcher } from "@/lib/fetcher";
 import { CompleteOrderSchema } from "common/schemas/order";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -16,8 +17,12 @@ import { mutate } from "swr";
 
 type Order = z.infer<typeof CompleteOrderSchema>;
 
+const fetchOrders = authFetcher(CompleteOrderSchema.array());
+const fetchOrder = authFetcher(CompleteOrderSchema);
+
 interface OrdersContextValue {
   orders: Order[];
+  reloadOrders: () => Promise<void>;
   setOrderPickedUp: (orderId: string, pickedUp: boolean) => void;
   setOrderPaymentConfirmed: (orderId: string) => void;
 }
@@ -39,9 +44,14 @@ export function OrdersProvider({
   const [orders, setOrders] = useState<Order[]>(initialOrders);
   const supabase = useMemo(() => createClient(), []);
 
-  useEffect(() => {
-    setOrders(initialOrders);
-  }, [initialOrders]);
+  const reloadOrders = useCallback(async () => {
+    try {
+      const fresh = await fetchOrders(`/fundraiser/${fundraiserId}/orders`);
+      setOrders(fresh);
+    } catch (error) {
+      console.error("Error reloading orders:", error);
+    }
+  }, [fundraiserId]);
 
   const setOrderPickedUp = useCallback((orderId: string, pickedUp: boolean) => {
     setOrders((prev) =>
@@ -70,23 +80,6 @@ export function OrdersProvider({
   }, []);
 
   useEffect(() => {
-    const fetchSingleOrder = async (orderId: string): Promise<Order | null> => {
-      try {
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/order/${orderId}`,
-          { headers: { Authorization: `Bearer ${token}` } }
-        );
-        const result = await response.json();
-        if (response.ok) {
-          const validated = CompleteOrderSchema.safeParse(result.data);
-          if (validated.success) return validated.data;
-        }
-      } catch (error) {
-        console.error("Error fetching new order:", error);
-      }
-      return null;
-    };
-
     let isCancelled = false;
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
@@ -111,15 +104,21 @@ export function OrdersProvider({
             filter: `fundraiser_id=eq.${fundraiserId}`,
           },
           async (payload) => {
-            const newOrder = await fetchSingleOrder(payload.new.id as string);
-            if (!newOrder) return;
-            setOrders((prev) => {
-              if (prev.some((o) => o.id === newOrder.id)) return prev;
-              toast.success("New order received!", {
-                position: "bottom-right",
-                duration: 4000,
-              });
-              return [newOrder, ...prev];
+            let newOrder: Order;
+            try {
+              newOrder = await fetchOrder(`/order/${payload.new.id}`);
+            } catch (error) {
+              console.error("Error fetching new order:", error);
+              return;
+            }
+            setOrders((prev) =>
+              prev.some((order) => order.id === newOrder.id)
+                ? prev
+                : [newOrder, ...prev]
+            );
+            toast.success("New order received!", {
+              position: "bottom-right",
+              duration: 4000,
             });
           }
         )
@@ -132,18 +131,19 @@ export function OrdersProvider({
           },
           (payload) => {
             const row = payload.new;
+            const applyRow = (order: Order): Order => ({
+              ...order,
+              pickedUp: row.picked_up ?? order.pickedUp,
+              paymentStatus: row.payment_status ?? order.paymentStatus,
+              paymentMethod: row.payment_method ?? order.paymentMethod,
+            });
             setOrders((prev) =>
-              prev.map((order) => {
-                if (order.id !== row.id) return order;
-                const updated: Order = {
-                  ...order,
-                  pickedUp: row.picked_up ?? order.pickedUp,
-                  paymentStatus: row.payment_status ?? order.paymentStatus,
-                  paymentMethod: row.payment_method ?? order.paymentMethod,
-                };
-                mutate(`/order/${order.id}`, updated, false);
-                return updated;
-              })
+              prev.map((order) => (order.id === row.id ? applyRow(order) : order))
+            );
+            mutate<Order>(
+              `/order/${row.id}`,
+              (current) => current && applyRow(current),
+              false
             );
           }
         )
@@ -158,7 +158,11 @@ export function OrdersProvider({
             setOrders((prev) => prev.filter((o) => o.id !== payload.old.id));
           }
         )
-        .subscribe();
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            void reloadOrders();
+          }
+        });
     };
 
     void setupRealtime();
@@ -169,11 +173,11 @@ export function OrdersProvider({
         supabase.removeChannel(channel);
       }
     };
-  }, [fundraiserId, token, supabase]);
+  }, [fundraiserId, token, supabase, reloadOrders]);
 
   const value = useMemo(
-    () => ({ orders, setOrderPickedUp, setOrderPaymentConfirmed }),
-    [orders, setOrderPickedUp, setOrderPaymentConfirmed]
+    () => ({ orders, reloadOrders, setOrderPickedUp, setOrderPaymentConfirmed }),
+    [orders, reloadOrders, setOrderPickedUp, setOrderPaymentConfirmed]
   );
 
   return (
