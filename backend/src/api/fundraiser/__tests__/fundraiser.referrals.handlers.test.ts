@@ -12,10 +12,6 @@ import {
 import * as fundraiserServices from "../fundraiser.services";
 
 jest.mock("../fundraiser.services");
-jest.mock("../../../utils/memjs", () => ({
-  __esModule: true,
-  default: {},
-}));
 jest.mock("../../../utils/email", () => ({
   sendAnnouncementEmail: jest.fn(),
   sendVenmoSetupEmail: jest.fn(),

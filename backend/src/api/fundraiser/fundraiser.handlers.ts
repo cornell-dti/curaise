@@ -6,7 +6,6 @@ import {
   PickupEventRouteParams,
   ApproveReferralRouteParams,
   ReferrerDetailRouteParams,
-  AnalyticsQueryParams,
 } from "./fundraiser.types";
 import {
   createFundraiser,
@@ -22,8 +21,6 @@ import {
   validatePublishedFundraiserItemUpdate,
   createAnnouncement,
   deleteAnnouncement,
-  getFundraiserAnalytics,
-  invalidateFundraiserAnalyticsCache,
   publishFundraiser,
   createPickupEvent,
   updatePickupEvent,
@@ -32,6 +29,7 @@ import {
   getReferral,
   approveReferral,
   deleteReferral,
+  getReferralWithOrders,
   getReferrerOrdersForFundraiser,
   getReferralByFundraiserAndReferrer,
   getReferrerOrderCountsForOrganization,
@@ -52,9 +50,11 @@ import {
   CreatePickupEventBody,
   UpdatePickupEventBody,
   ReferralSchema,
+  ReferralCountSchema,
   ReferrerOrdersResponseSchema,
   ReferrerOtherFundraisersResponseSchema,
   ItemWithAvailabilitySchema,
+  getReferralQuantities,
 } from "common";
 import { getOrganization } from "../organization/organization.services";
 import { z } from "zod";
@@ -717,49 +717,6 @@ export const deleteAnnouncementHandler = async (
   res.status(200).json({ message: "Successfully deleted announcement" });
 };
 
-export const getFundraiserAnalyticsHandler = async (
-  req: Request<FundraiserRouteParams, any, {}, AnalyticsQueryParams>,
-  res: Response
-) => {
-  const fundraiser = await getFundraiser(req.params.id);
-  if (!fundraiser) {
-    res.status(404).json({ message: "Fundraiser not found" });
-    return;
-  }
-
-  // Check if user is admin of fundraiser's organization
-  if (
-    !fundraiser.organization.admins.some(
-      (admin) => admin.id === res.locals.user!.id
-    )
-  ) {
-    res
-      .status(403)
-      .json({ message: "Unauthorized to view fundraiser analytics" });
-    return;
-  }
-
-  try {
-    if (req.query.refresh === "true") {
-      await invalidateFundraiserAnalyticsCache(req.params.id);
-    }
-
-    const analytics = await getFundraiserAnalytics(req.params.id);
-    if (!analytics) {
-      res.status(500).json({ message: "Failed to retrieve analytics" });
-      return;
-    }
-
-    res.status(200).json({
-      message: "Analytics retrieved",
-      data: analytics,
-    });
-  } catch (error) {
-    console.error("Analytics handler error:", error);
-    res.status(500).json({ message: "Failed to retrieve analytics" });
-  }
-};
-
 export const createReferralHandler = async (
   req: Request<z.infer<typeof FundraiserRouteParams>, any, {}, {}>,
   res: Response
@@ -891,6 +848,37 @@ export const deleteReferralHandler = async (
   }
 
   res.status(200).json({ message: "Referral deleted successfully" });
+};
+
+export const getOwnReferralCountHandler = async (
+  req: Request<FundraiserRouteParams, any, {}, {}>,
+  res: Response
+) => {
+  const referral = await getReferralWithOrders({
+    fundraiserId: req.params.id,
+    referrerId: res.locals.user!.id,
+  });
+  if (!referral) {
+    res.status(404).json({ message: "Referral not found" });
+    return;
+  }
+
+  if (!referral.approved) {
+    res.status(403).json({ message: "Referral is not approved" });
+    return;
+  }
+
+  const parsedCount = ReferralCountSchema.safeParse(
+    getReferralQuantities(referral.orders)
+  );
+  if (!parsedCount.success) {
+    res.status(500).json({ message: "Couldn't parse referral count" });
+    return;
+  }
+
+  res
+    .status(200)
+    .json({ message: "Referral count retrieved", data: parsedCount.data });
 };
 
 export const getReferrerOrdersHandler = async (

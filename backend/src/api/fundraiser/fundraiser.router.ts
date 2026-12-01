@@ -6,7 +6,6 @@ import {
   PickupEventRouteParams,
   ApproveReferralRouteParams,
   ReferrerDetailRouteParams,
-  AnalyticsQueryParams,
 } from "./fundraiser.types";
 import {
   CreateFundraiserBody,
@@ -31,7 +30,6 @@ import {
   deleteFundraiserItemHandler,
   createAnnouncementHandler,
   deleteAnnouncementHandler,
-  getFundraiserAnalyticsHandler,
   createPickupEventHandler,
   updatePickupEventHandler,
   deletePickupEventHandler,
@@ -40,6 +38,7 @@ import {
   deleteReferralHandler,
   getReferrerOrdersHandler,
   getReferrerOtherFundraisersHandler,
+  getOwnReferralCountHandler,
   getFundraiserItemsAvailabilityHandler,
 } from "./fundraiser.handlers";
 import { authenticate } from "../../middleware/authenticate";
@@ -160,10 +159,10 @@ fundraiserRouter.delete(
 );
 
 fundraiserRouter.get(
-  "/:id/analytics",
-  validate({ params: FundraiserRouteParams, query: AnalyticsQueryParams }),
+  "/:id/referrals/me",
+  validate({ params: FundraiserRouteParams }),
   authenticate,
-  asyncHandler(getFundraiserAnalyticsHandler)
+  asyncHandler(getOwnReferralCountHandler)
 );
 
 // Create a referral request

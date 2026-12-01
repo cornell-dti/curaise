@@ -42,8 +42,3 @@ export const ReferrerDetailRouteParams = z.object({
 export type ReferrerDetailRouteParams = z.infer<
   typeof ReferrerDetailRouteParams
 >;
-
-export const AnalyticsQueryParams = z.object({
-  refresh: z.string().optional(),
-});
-export type AnalyticsQueryParams = z.infer<typeof AnalyticsQueryParams>;

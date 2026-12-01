@@ -1,5 +1,5 @@
 "use client";
-import { ColumnDef } from "@tanstack/react-table";
+import { Column, ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,9 @@ import Link from "next/link";
 import { z } from "zod";
 import { ReferralSchema } from "common/schemas/fundraiser";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { ConfirmedLabel, PendingLabel } from "../../components/StatusLegend";
+import { formatMoney } from "../../analytics/components/insights";
 
 // Extended referral type with calculated order quantities
 type Referral = z.infer<typeof ReferralSchema>;
@@ -21,9 +24,65 @@ type Referral = z.infer<typeof ReferralSchema>;
 export interface ReferralWithQuantities extends Referral {
 	orderCount: number;
 	amountRaised: number;
+	pendingOrderCount: number;
+	pendingAmount: number;
+	totalAmount: number;
 	// Every order credited to this referrer, including unpaid ones
 	attributedOrderCount: number;
 }
+
+export const CONFIRMED_COLUMN_FOR: Record<string, string> = {
+	pendingOrderCount: "orderCount",
+	totalOrderCount: "orderCount",
+	pendingAmount: "amountRaised",
+	totalAmount: "amountRaised",
+};
+
+const GROUP_HEAD = "h-9 border-b border-l text-center font-semibold text-foreground";
+
+export const HEAD_CLASS: Record<string, string> = {
+	quantities: GROUP_HEAD,
+	amounts: GROUP_HEAD,
+	orderCount: "border-l",
+	amountRaised: "border-l",
+	totalOrderCount: "bg-zinc-50",
+	totalAmount: "bg-zinc-50",
+	approved: "border-l",
+	actions: "w-12",
+};
+
+export const CELL_CLASS: Record<string, string> = {
+	totalOrderCount: "bg-zinc-50",
+	totalAmount: "bg-zinc-50",
+};
+
+function SortHeader({
+	column,
+	children,
+}: {
+	column: Column<ReferralWithQuantities>;
+	children: React.ReactNode;
+}) {
+	return (
+		<Button
+			variant="ghost"
+			className="flex justify-center w-full px-2"
+			onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
+			{children}
+			<ArrowUpDown className="ml-1 h-3 w-3" />
+		</Button>
+	);
+}
+
+const numberCell = (value: string | number, isTotal = false) => (
+	<div
+		className={cn(
+			"flex items-center justify-center tabular-nums",
+			isTotal && "font-semibold"
+		)}>
+		{value}
+	</div>
+);
 
 export const getReferralsColumns = ({
 	fundraiserId,
@@ -35,19 +94,9 @@ export const getReferralsColumns = ({
 	{
 		accessorKey: "name",
 		accessorFn: (row) => row.referrer.name,
-		header: ({ column }) => {
-			return (
-				<Button
-					variant="ghost"
-					className="flex justify-center w-full px-2"
-					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
-					Name
-					<ArrowUpDown className="ml-1 h-3 w-3" />
-				</Button>
-			);
-		},
+		header: ({ column }) => <SortHeader column={column}>Name</SortHeader>,
 		cell: ({ row }) => (
-			<div className="flex items-center justify-center">
+			<div className="flex items-center justify-center text-center">
 				<Link
 					href={`/seller/fundraiser/${fundraiserId}/referrals/${row.original.referrer.id}`}
 					className="font-medium underline underline-offset-4 hover:text-foreground"
@@ -60,17 +109,7 @@ export const getReferralsColumns = ({
 	{
 		accessorKey: "netid",
 		accessorFn: (row) => row.referrer.email,
-		header: ({ column }) => {
-			return (
-				<Button
-					variant="ghost"
-					className="flex justify-center w-full px-2"
-					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
-					NetID
-					<ArrowUpDown className="ml-1 h-3 w-3" />
-				</Button>
-			);
-		},
+		header: ({ column }) => <SortHeader column={column}>NetID</SortHeader>,
 		cell: ({ row }) => (
 			<div className="flex items-center justify-center">
 				{row.original.referrer.email.split("@")[0]}
@@ -78,42 +117,64 @@ export const getReferralsColumns = ({
 		),
 	},
 	{
-		accessorKey: "orderCount",
-		header: ({ column }) => {
-			return (
-				<Button
-					variant="ghost"
-					className="flex justify-center w-full px-2"
-					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
-					Quantities
-					<ArrowUpDown className="ml-1 h-3 w-3" />
-				</Button>
-			);
-		},
-		cell: ({ row }) => (
-			<div className="flex items-center justify-center">
-				{row.original.orderCount}
-			</div>
-		),
+		id: "quantities",
+		header: "Quantities",
+		columns: [
+			{
+				accessorKey: "orderCount",
+				header: ({ column }) => (
+					<SortHeader column={column}>
+						<ConfirmedLabel />
+					</SortHeader>
+				),
+				cell: ({ row }) => numberCell(row.original.orderCount),
+			},
+			{
+				accessorKey: "pendingOrderCount",
+				header: ({ column }) => (
+					<SortHeader column={column}>
+						<PendingLabel />
+					</SortHeader>
+				),
+				cell: ({ row }) => numberCell(row.original.pendingOrderCount),
+			},
+			{
+				id: "totalOrderCount",
+				accessorFn: (row) => row.attributedOrderCount,
+				header: ({ column }) => <SortHeader column={column}>Total</SortHeader>,
+				cell: ({ row }) => numberCell(row.original.attributedOrderCount, true),
+			},
+		],
 	},
 	{
-		accessorKey: "amountRaised",
-		header: ({ column }) => {
-			return (
-				<Button
-					variant="ghost"
-					className="flex justify-center w-full px-2"
-					onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}>
-					Amount Raised
-					<ArrowUpDown className="ml-1 h-3 w-3" />
-				</Button>
-			);
-		},
-		cell: ({ row }) => (
-			<div className="flex items-center justify-center">
-				${row.original.amountRaised.toFixed(2)}
-			</div>
-		),
+		id: "amounts",
+		header: "Amount Raised",
+		columns: [
+			{
+				accessorKey: "amountRaised",
+				header: ({ column }) => (
+					<SortHeader column={column}>
+						<ConfirmedLabel />
+					</SortHeader>
+				),
+				cell: ({ row }) => numberCell(formatMoney(row.original.amountRaised)),
+			},
+			{
+				accessorKey: "pendingAmount",
+				header: ({ column }) => (
+					<SortHeader column={column}>
+						<PendingLabel />
+					</SortHeader>
+				),
+				cell: ({ row }) => numberCell(formatMoney(row.original.pendingAmount)),
+			},
+			{
+				accessorKey: "totalAmount",
+				header: ({ column }) => <SortHeader column={column}>Total</SortHeader>,
+				cell: ({ row }) =>
+					numberCell(formatMoney(row.original.totalAmount), true),
+			},
+		],
 	},
 	{
 		accessorKey: "approved",
@@ -139,6 +200,7 @@ export const getReferralsColumns = ({
 	},
 	{
 		id: "actions",
+		header: () => <span className="sr-only">Actions</span>,
 		cell: ({ row }) => {
 			const referral = row.original;
 			return (

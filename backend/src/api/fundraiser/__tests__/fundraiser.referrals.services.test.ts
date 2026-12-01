@@ -5,11 +5,6 @@ import {
   getReferrerOrdersForFundraiser,
 } from "../fundraiser.services";
 
-jest.mock("../../../utils/memjs", () => ({
-  __esModule: true,
-  default: {},
-}));
-
 const fundraiserId = "423e4567-e89b-12d3-a456-426614174000";
 const otherFundraiserId = "423e4567-e89b-12d3-a456-426614174001";
 const referrerId = "523e4567-e89b-12d3-a456-426614174000";

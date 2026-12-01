@@ -35,6 +35,38 @@ export const ReferrerOrdersResponseSchema = z.object({
   orders: CompleteOrderSchema.array(),
 });
 
+type CompleteOrder = z.infer<typeof CompleteOrderSchema>;
+
+export type ReferralOrder = Pick<CompleteOrder, "paymentStatus" | "pickedUp"> & {
+  items: {
+    quantity: number;
+    item: Pick<CompleteOrder["items"][number]["item"], "price">;
+  }[];
+};
+
+export const isConfirmedOrder = (
+  order: Pick<CompleteOrder, "paymentStatus" | "pickedUp">,
+) => order.paymentStatus === "CONFIRMED" || order.pickedUp;
+
+export const getReferralQuantities = (orders: ReferralOrder[]) => {
+  const countedOrders = orders.filter(isConfirmedOrder);
+  const amountRaised = countedOrders.reduce(
+    (total, order) =>
+      total +
+      order.items.reduce(
+        (sum, { item, quantity }) => sum + Number(item.price) * quantity,
+        0,
+      ),
+    0,
+  );
+
+  return {
+    orderCount: countedOrders.length,
+    amountRaised,
+    attributedOrderCount: orders.length,
+  };
+};
+
 // CRUD BODIES:
 
 export const CreateOrderBody = z.object({
