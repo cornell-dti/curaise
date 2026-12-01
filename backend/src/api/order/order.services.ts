@@ -1,6 +1,6 @@
 import { Prisma, PaymentMethod } from "../../generated/client";
 import { prisma } from "../../utils/prisma";
-import { CreateOrderBody } from "common";
+import { CreateOrderBody, isConfirmedOrder } from "common";
 import { z } from "zod";
 import { Decimal } from "decimal.js";
 import { addDays, endOfDay, startOfDay } from "date-fns";
@@ -296,8 +296,7 @@ export const completeOrderPickup = async (orderId: string) => {
         throw new Error("Order not found");
       }
 
-      const isAlreadyCountedAgainstCap =
-        existingOrder.paymentStatus === "CONFIRMED" || existingOrder.pickedUp;
+      const isAlreadyCountedAgainstCap = isConfirmedOrder(existingOrder);
 
       // Manual orders were allowed past the cap when created, so re-marking
       // one as picked up (after an undo) must not be blocked by the cap.
