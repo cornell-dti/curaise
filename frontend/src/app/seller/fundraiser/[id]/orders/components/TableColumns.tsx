@@ -66,10 +66,12 @@ export type PaymentConfirmedHandler = (orderId: string) => void;
 // of line with a separate quantity column.
 function OrderItemLines({ items }: { items: Order["items"] }) {
   return (
-    <div className="flex flex-col gap-1.5 py-1 text-center leading-tight">
+    // The minimum width stops a narrow table from squeezing this column until
+    // every word sits on its own line; the table scrolls sideways instead.
+    <div className="flex min-w-[10rem] flex-col gap-1.5 py-1 text-center leading-tight">
       {items.map((item) => (
         <div key={item.item.id}>
-          <span className="tabular-nums text-muted-foreground">
+          <span className="whitespace-nowrap tabular-nums text-muted-foreground">
             {item.quantity} ×
           </span>{" "}
           {item.item.name}
@@ -635,6 +637,34 @@ export const getColumns = (
         </div>
       );
     },
+  },
+  {
+    id: "referrer",
+    // Blank when the order has no referrer, so the search box and the
+    // "No referral" filter option both work off the same value.
+    accessorFn: (row) => row.referral?.referrer.name ?? "",
+    header: ({ column }) => {
+      return (
+        <Button
+          variant="ghost"
+          className="flex h-auto w-full justify-center whitespace-normal px-1 py-1 text-center leading-tight"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        >
+          Referred By
+          <ArrowUpDown className="ml-1 h-3 w-3" />
+        </Button>
+      );
+    },
+    filterFn: matchesSelectedOption,
+    cell: ({ row }) => (
+      <div className="flex items-center justify-center text-center leading-tight">
+        {row.original.referral ? (
+          row.original.referral.referrer.name
+        ) : (
+          <span className="text-muted-foreground">-</span>
+        )}
+      </div>
+    ),
   },
   {
     accessorKey: "paymentMethod",

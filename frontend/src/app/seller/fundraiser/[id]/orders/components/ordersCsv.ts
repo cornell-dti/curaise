@@ -36,6 +36,7 @@ export function buildOrdersCsv(orders: Order[]) {
 		"Payment Status",
 		"Pickup Status",
 		"Order Total",
+		"Referred By",
 	];
 
 	const rows = orders.map((order) => {
@@ -61,6 +62,7 @@ export function buildOrdersCsv(orders: Order[]) {
 			paymentStatusLabel(order.paymentStatus),
 			order.pickedUp ? "Picked Up" : "Not Picked Up",
 			`$${orderTotal.toFixed(2)}`,
+			order.referral?.referrer.name ?? "",
 		];
 	});
 
