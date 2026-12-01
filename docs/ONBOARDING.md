@@ -92,4 +92,3 @@ Branch off `dev` as `<name>-<short-description>` and open a PR into `dev`. Never
 - **`pnpm dev` fails with `cp is not recognized`** (Windows): you are in PowerShell or cmd. Use WSL2 as described above.
 - **Prisma client missing / import errors from `src/generated`**: run `cd backend && pnpm prisma:generate`. The generated client is gitignored and must be built locally.
 - **Types from `common` are stale**: run `cd common && pnpm build`.
-- **`pnpm test` in backend fails with `jest: not found`**: there are no backend tests yet and jest is not installed. This is expected.
