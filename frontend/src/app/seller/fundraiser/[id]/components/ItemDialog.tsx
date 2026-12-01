@@ -400,11 +400,9 @@ export function ItemDialog(
 												placeholder="Leave blank if unknown"
 												value={field.value != null ? field.value.toString() : ""}
 												onChange={(e) => {
-													field.onChange(
-														e.target.value === ""
-															? null
-															: parseFloat(e.target.value)
-													);
+													// Treat unparseable input (NaN) as blank so it is never saved as a cost
+													const parsed = parseFloat(e.target.value);
+													field.onChange(Number.isNaN(parsed) ? null : parsed);
 												}}
 											/>
 										</FormControl>
