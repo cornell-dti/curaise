@@ -145,11 +145,6 @@ export const getOrderCounts = (
 	return { confirmed, pending: orders.length - confirmed };
 };
 
-const PROFIT_MARGIN = 0.2;
-
-export const getProfit = (revenue: number) =>
-	Math.round(revenue * PROFIT_MARGIN * 100) / 100;
-
 const moneyFormat = new Intl.NumberFormat("en-US", {
 	style: "currency",
 	currency: "USD",
