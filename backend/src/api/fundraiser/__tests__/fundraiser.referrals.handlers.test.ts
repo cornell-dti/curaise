@@ -198,14 +198,12 @@ describe("Referrer handlers", () => {
         {
           fundraiserId,
           fundraiserName: "Cookies",
-          referrerId,
           orderCount: 2,
           pendingOrderCount: 1,
         },
         {
           fundraiserId: otherFundraiserId,
           fundraiserName: "Bake sale",
-          referrerId,
           orderCount: 0,
           pendingOrderCount: 1,
         },

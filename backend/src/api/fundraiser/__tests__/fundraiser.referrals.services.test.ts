@@ -1,6 +1,5 @@
 import { prismaMock } from "../../../__tests__";
 import {
-  PAID_OR_PICKED_UP,
   getReferrerOrderCountsForOrganization,
   getReferrerOrdersForFundraiser,
 } from "../fundraiser.services";
@@ -58,28 +57,23 @@ describe("Referrer services", () => {
       );
 
       expect(result).toEqual([]);
-      expect(prismaMock.order.groupBy).not.toHaveBeenCalled();
     });
 
     it("counts confirmed and pending orders and keeps fundraisers with zero", async () => {
       prismaMock.referral.findMany.mockResolvedValue([
         {
-          id: referralId,
-          referrerId,
           fundraiser: { id: fundraiserId, name: "Cookies" },
+          orders: [
+            { paymentStatus: "CONFIRMED", pickedUp: false },
+            { paymentStatus: "PENDING", pickedUp: true },
+            { paymentStatus: "PENDING", pickedUp: false },
+          ],
         },
         {
-          id: otherReferralId,
-          referrerId,
           fundraiser: { id: otherFundraiserId, name: "Bake sale" },
+          orders: [],
         },
       ] as any);
-      (prismaMock.order.groupBy as unknown as jest.Mock)
-        .mockResolvedValueOnce([{ referralId, _count: { _all: 2 } }])
-        .mockResolvedValueOnce([
-          { referralId, _count: { _all: 1 } },
-          { referralId: otherReferralId, _count: { _all: 1 } },
-        ]);
 
       const result = await getReferrerOrderCountsForOrganization(
         organizationId,
@@ -94,38 +88,18 @@ describe("Referrer services", () => {
           },
         })
       );
-      expect(prismaMock.order.groupBy).toHaveBeenNthCalledWith(
-        1,
-        expect.objectContaining({
-          where: {
-            referralId: { in: [referralId, otherReferralId] },
-            ...PAID_OR_PICKED_UP,
-          },
-        })
-      );
-      expect(prismaMock.order.groupBy).toHaveBeenNthCalledWith(
-        2,
-        expect.objectContaining({
-          where: {
-            referralId: { in: [referralId, otherReferralId] },
-            NOT: PAID_OR_PICKED_UP,
-          },
-        })
-      );
       expect(result).toEqual([
         {
           fundraiserId,
           fundraiserName: "Cookies",
-          referrerId,
           orderCount: 2,
           pendingOrderCount: 1,
         },
         {
           fundraiserId: otherFundraiserId,
           fundraiserName: "Bake sale",
-          referrerId,
           orderCount: 0,
-          pendingOrderCount: 1,
+          pendingOrderCount: 0,
         },
       ]);
     });

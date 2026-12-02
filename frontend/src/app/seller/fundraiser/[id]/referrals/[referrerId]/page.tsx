@@ -9,6 +9,7 @@ import {
   isConfirmedOrder,
 } from "common";
 import { serverFetch } from "@/lib/fetcher";
+import { cn } from "@/lib/utils";
 import { getOrderBuyer } from "@/lib/order-buyer";
 import { LocalDate } from "@/components/ui/LocalDate";
 import { Badge } from "@/components/ui/badge";
@@ -21,54 +22,53 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ArrowLeft } from "lucide-react";
-import { PENDING_STRIPES, Swatch } from "../../components/StatusLegend";
 
-function PaymentStatusPill({
-  paymentStatus,
+const PAYMENT_STATUS_PILLS = {
+  CONFIRMED: {
+    label: "Received",
+    className:
+      "min-w-[90px] bg-[#DCEBDE] text-[#086A19] hover:bg-[#c5e0c6] hover:text-[#065a13]",
+  },
+  UNVERIFIABLE: {
+    label: "Unverified",
+    className:
+      "min-w-[90px] bg-[#F7F7F7] text-[#959494] hover:bg-[#e5e5e5] hover:text-[#6e6e6e]",
+  },
+  PENDING: {
+    label: "Not Received",
+    className:
+      "min-w-[90px] bg-[#FBE6E6] text-[#E1080B] hover:bg-[#f5c6c6] hover:text-[#b30607]",
+  },
+};
+
+const PICKED_UP_PILL = {
+  label: "Picked Up",
+  className:
+    "min-w-[110px] bg-[#DCE8FB] text-[#1D5FAD] hover:bg-[#c2daf7] hover:text-[#174a87]",
+};
+
+const NOT_PICKED_UP_PILL = {
+  label: "Not Picked Up",
+  className:
+    "min-w-[110px] bg-[#FFEEC2] text-[#FEA839] hover:bg-[#fddc9e] hover:text-[#d97a2b]",
+};
+
+function StatusPill({
+  label,
+  className,
 }: {
-  paymentStatus: "CONFIRMED" | "PENDING" | "UNVERIFIABLE";
+  label: string;
+  className: string;
 }) {
-  if (paymentStatus === "CONFIRMED") {
-    return (
-      <div className="flex justify-center">
-        <Badge className="flex justify-center items-center min-w-[90px] bg-[#DCEBDE] text-[#086A19] rounded-full px-3 py-1 hover:bg-[#c5e0c6] hover:text-[#065a13] font-[700] text-md">
-          Received
-        </Badge>
-      </div>
-    );
-  }
-  if (paymentStatus === "UNVERIFIABLE") {
-    return (
-      <div className="flex justify-center">
-        <Badge className="flex justify-center items-center min-w-[90px] bg-[#F7F7F7] text-[#959494] rounded-full px-3 py-1 hover:bg-[#e5e5e5] hover:text-[#6e6e6e] font-[700] text-md">
-          Unverified
-        </Badge>
-      </div>
-    );
-  }
   return (
     <div className="flex justify-center">
-      <Badge className="flex justify-center items-center min-w-[90px] bg-[#FBE6E6] text-[#E1080B] rounded-full px-3 py-1 hover:bg-[#f5c6c6] hover:text-[#b30607] font-[700] text-md">
-        Not Received
-      </Badge>
-    </div>
-  );
-}
-
-function PickupStatusPill({ pickedUp }: { pickedUp: boolean }) {
-  if (pickedUp) {
-    return (
-      <div className="flex justify-center">
-        <Badge className="flex justify-center items-center min-w-[110px] bg-[#DCE8FB] text-[#1D5FAD] rounded-full px-3 py-1 hover:bg-[#c2daf7] hover:text-[#174a87] font-[700] text-md">
-          Picked Up
-        </Badge>
-      </div>
-    );
-  }
-  return (
-    <div className="flex justify-center">
-      <Badge className="flex justify-center items-center min-w-[110px] bg-[#FFEEC2] text-[#FEA839] rounded-full px-3 py-1 hover:bg-[#fddc9e] hover:text-[#d97a2b] font-[700] text-md">
-        Not Picked Up
+      <Badge
+        className={cn(
+          "flex justify-center items-center rounded-full px-3 py-1 font-[700] text-md",
+          className
+        )}
+      >
+        {label}
       </Badge>
     </div>
   );
@@ -222,10 +222,16 @@ export default async function ReferrerDetailPage({
                       </TableCell>
                       <TableCell>${total}</TableCell>
                       <TableCell>
-                        <PaymentStatusPill paymentStatus={order.paymentStatus} />
+                        <StatusPill
+                          {...PAYMENT_STATUS_PILLS[order.paymentStatus]}
+                        />
                       </TableCell>
                       <TableCell>
-                        <PickupStatusPill pickedUp={order.pickedUp} />
+                        <StatusPill
+                          {...(order.pickedUp
+                            ? PICKED_UP_PILL
+                            : NOT_PICKED_UP_PILL)}
+                        />
                       </TableCell>
                       <TableCell>
                         <Link

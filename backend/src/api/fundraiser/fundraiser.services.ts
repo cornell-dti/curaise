@@ -1,5 +1,5 @@
 import { prisma } from "../../utils/prisma";
-import { Item } from "../../generated/client";
+import { Item, Prisma } from "../../generated/client";
 import {
   CreateFundraiserBody,
   UpdateFundraiserBody,
@@ -8,6 +8,7 @@ import {
   CreatePickupEventBody,
   UpdatePickupEventBody,
   CreateAnnouncementBody,
+  isConfirmedOrder,
 } from "common";
 import { z } from "zod";
 
@@ -60,48 +61,50 @@ export const getFundraiserItems = async (fundraiserId: string) => {
   return items;
 };
 
+const fundraiserOrderInclude = {
+  buyer: true,
+  fundraiser: {
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      published: true,
+      goalAmount: true,
+      imageUrls: true,
+      buyingStartsAt: true,
+      buyingEndsAt: true,
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          authorized: true,
+          logoUrl: true,
+        },
+      },
+      pickupEvents: {
+        orderBy: {
+          startsAt: "asc",
+        },
+      },
+    },
+  },
+  items: {
+    select: { quantity: true, item: true },
+  },
+  referral: {
+    include: {
+      referrer: true,
+    },
+  },
+} satisfies Prisma.OrderInclude;
+
 export const getFundraiserOrders = async (fundraiserId: string) => {
   const orders = await prisma.order.findMany({
     where: {
       fundraiserId,
     },
-    include: {
-      buyer: true,
-      fundraiser: {
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          published: true,
-          goalAmount: true,
-          imageUrls: true,
-          buyingStartsAt: true,
-          buyingEndsAt: true,
-          organization: {
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              authorized: true,
-              logoUrl: true,
-            },
-          },
-          pickupEvents: {
-            orderBy: {
-              startsAt: "asc",
-            },
-          },
-        },
-      },
-      items: {
-        select: { quantity: true, item: true },
-      },
-      referral: {
-        include: {
-          referrer: true,
-        },
-      },
-    },
+    include: fundraiserOrderInclude,
     orderBy: {
       createdAt: "desc",
     },
@@ -516,44 +519,6 @@ export const PAID_OR_PICKED_UP = {
   OR: [{ paymentStatus: "CONFIRMED" as const }, { pickedUp: true }],
 };
 
-const fundraiserOrderInclude = {
-  buyer: true,
-  fundraiser: {
-    select: {
-      id: true,
-      name: true,
-      description: true,
-      published: true,
-      goalAmount: true,
-      imageUrls: true,
-      buyingStartsAt: true,
-      buyingEndsAt: true,
-      organization: {
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          authorized: true,
-          logoUrl: true,
-        },
-      },
-      pickupEvents: {
-        orderBy: {
-          startsAt: "asc" as const,
-        },
-      },
-    },
-  },
-  items: {
-    select: { quantity: true, item: true },
-  },
-  referral: {
-    include: {
-      referrer: true,
-    },
-  },
-};
-
 export const getReferralByFundraiserAndReferrer = async (
   fundraiserId: string,
   referrerId: string
@@ -613,69 +578,40 @@ export const getReferrerOrdersForFundraiser = async (
 };
 
 /**
- * Per-fundraiser order counts for referrers in an organization.
+ * Per-fundraiser order counts for one referrer in an organization.
  * orderCount is CONFIRMED or picked-up orders (same rule as the seller referrals table); pendingOrderCount is the rest.
- * Optional referrerId scopes to one user; omit for org-wide aggregation (e.g. leaderboard).
  */
 export const getReferrerOrderCountsForOrganization = async (
   organizationId: string,
-  referrerId?: string
+  referrerId: string
 ) => {
   const referrals = await prisma.referral.findMany({
     where: {
       fundraiser: { organizationId },
-      ...(referrerId ? { referrerId } : {}),
+      referrerId,
     },
     select: {
-      id: true,
-      referrerId: true,
       fundraiser: {
         select: {
           id: true,
           name: true,
         },
       },
+      orders: {
+        select: { paymentStatus: true, pickedUp: true },
+      },
     },
   });
 
-  if (referrals.length === 0) {
-    return [];
-  }
-
-  const referralIds = referrals.map((r) => r.id);
-  const [confirmedCounts, pendingCounts] = await Promise.all([
-    prisma.order.groupBy({
-      by: ["referralId"],
-      where: {
-        referralId: { in: referralIds },
-        ...PAID_OR_PICKED_UP,
-      },
-      _count: { _all: true },
-    }),
-    prisma.order.groupBy({
-      by: ["referralId"],
-      where: {
-        referralId: { in: referralIds },
-        NOT: PAID_OR_PICKED_UP,
-      },
-      _count: { _all: true },
-    }),
-  ]);
-
-  const confirmedByReferralId = new Map(
-    confirmedCounts.map((c) => [c.referralId, c._count._all])
-  );
-  const pendingByReferralId = new Map(
-    pendingCounts.map((c) => [c.referralId, c._count._all])
-  );
-
-  return referrals.map((referral) => ({
-    fundraiserId: referral.fundraiser.id,
-    fundraiserName: referral.fundraiser.name,
-    referrerId: referral.referrerId,
-    orderCount: confirmedByReferralId.get(referral.id) ?? 0,
-    pendingOrderCount: pendingByReferralId.get(referral.id) ?? 0,
-  }));
+  return referrals.map(({ fundraiser, orders }) => {
+    const orderCount = orders.filter(isConfirmedOrder).length;
+    return {
+      fundraiserId: fundraiser.id,
+      fundraiserName: fundraiser.name,
+      orderCount,
+      pendingOrderCount: orders.length - orderCount,
+    };
+  });
 };
 
 export const getFundraiserItemsWithAvailability = async (

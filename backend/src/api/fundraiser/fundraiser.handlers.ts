@@ -944,14 +944,9 @@ export const getReferrerOtherFundraisersHandler = async (
     req.params.referrerId
   );
 
-  const otherFundraisers = orgCounts
-    .filter((row) => row.fundraiserId !== req.params.fundraiserId)
-    .map(({ fundraiserId, fundraiserName, orderCount, pendingOrderCount }) => ({
-      fundraiserId,
-      fundraiserName,
-      orderCount,
-      pendingOrderCount,
-    }));
+  const otherFundraisers = orgCounts.filter(
+    (row) => row.fundraiserId !== req.params.fundraiserId
+  );
 
   const parsed =
     ReferrerOtherFundraisersResponseSchema.safeParse(otherFundraisers);
