@@ -21,37 +21,16 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CreateFundraiserBody } from "common";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { DateTimePicker } from "@/components/custom/DateTimePicker";
-import { ControllerRenderProps } from "react-hook-form";
 import UploadImageComponent from "@/components/custom/UploadImageComponent";
 import { InfoTooltip } from "@/components/custom/MoreInfoToolTip";
 
-const BasicInformationSchema = CreateFundraiserBody.omit({
-  organizationId: true,
-  pickupEvents: true,
-}).refine(
-  (data) => {
-    // Check if buying end date is after buying start date
-    if (data.buyingStartsAt && data.buyingEndsAt) {
-      return new Date(data.buyingEndsAt) > new Date(data.buyingStartsAt);
-    }
-    return true;
-  },
-  {
-    message: "Buying end date must be after buying start date",
-    path: ["buyingEndsAt"],
-  },
-);
-
-// Adapter component that connects react-hook-form field to DateTimePicker
-const DateTimeFieldAdapter = ({
-  field,
-}: {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  field: ControllerRenderProps<any, any>;
-}) => {
-  return <DateTimePicker value={field.value} onChange={field.onChange} />;
-};
+const BasicInformationSchema = CreateFundraiserBody.pick({
+  name: true,
+  description: true,
+  imageUrls: true,
+  goalAmount: true,
+  expenses: true,
+});
 
 export function FundraiserBasicInfoForm({
   defaultValues,
@@ -66,7 +45,12 @@ export function FundraiserBasicInfoForm({
 }) {
   const form = useForm<z.infer<typeof BasicInformationSchema>>({
     resolver: zodResolver(BasicInformationSchema),
-    defaultValues: defaultValues,
+    defaultValues: {
+      name: defaultValues.name,
+      description: defaultValues.description,
+      imageUrls: defaultValues.imageUrls,
+      goalAmount: defaultValues.goalAmount,
+    },
   });
 
   return (
@@ -170,7 +154,7 @@ export function FundraiserBasicInfoForm({
                 <FormItem>
                   <FormLabel className="flex items-center">
                     Expenses (Optional){" "}
-                    <InfoTooltip content="Total costs for this fundraiser, such as ingredients, supplies, or booth fees. Never shown to buyers. You can enter a cost per item instead. If you leave both blank, analytics shows revenue only." />
+                    <InfoTooltip content="Costs not already counted in an item's cost per unit, such as booth fees or supplies. Never shown to buyers. If you leave both blank, analytics shows revenue only." />
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -191,44 +175,10 @@ export function FundraiserBasicInfoForm({
               )}
             />
 
-            <div>
-              <p className="mb-2 font-medium flex items-center">
-                Buying Period{" "}
-                <InfoTooltip content="This is the time period you want customers to be able to order an item for this fundraiser. After this time period is past, users will NOT be able to order from this fundraiser." />
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <FormField
-                  control={form.control}
-                  name="buyingStartsAt"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Start Date</FormLabel>
-                      <FormControl>
-                        <DateTimeFieldAdapter field={field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="buyingEndsAt"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>End Date</FormLabel>
-                      <FormControl>
-                        <DateTimeFieldAdapter field={field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-            </div>
           </CardContent>
           <CardFooter className="flex justify-end gap-2">
             <Button
+              type="button"
               onClick={form.handleSubmit(onSave)}
               className="text-[#333F37] border border-current bg-transparent hover:bg-[#e6f0ea]"
               disabled={isSubmitting}

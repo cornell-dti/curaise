@@ -5,7 +5,7 @@ import {
   DeleteAnnouncementRouteParams,
   PickupEventRouteParams,
   ApproveReferralRouteParams,
-  AnalyticsQueryParams,
+  ReferrerDetailRouteParams,
 } from "./fundraiser.types";
 import {
   createFundraiser,
@@ -21,8 +21,6 @@ import {
   validatePublishedFundraiserItemUpdate,
   createAnnouncement,
   deleteAnnouncement,
-  getFundraiserAnalytics,
-  invalidateFundraiserAnalyticsCache,
   publishFundraiser,
   createPickupEvent,
   updatePickupEvent,
@@ -31,6 +29,10 @@ import {
   getReferral,
   approveReferral,
   deleteReferral,
+  getReferralWithOrders,
+  getReferrerOrdersForFundraiser,
+  getReferralByFundraiserAndReferrer,
+  getReferrerOrderCountsForOrganization,
   getFundraiserItemsWithAvailability,
   getFundraiserCosts,
 } from "./fundraiser.services";
@@ -49,9 +51,13 @@ import {
   CreatePickupEventBody,
   UpdatePickupEventBody,
   ReferralSchema,
+  ReferralCountSchema,
+  ReferrerOrdersResponseSchema,
+  ReferrerOtherFundraisersResponseSchema,
   ItemWithAvailabilitySchema,
   SellerItemSchema,
   FundraiserCostsSchema,
+  getReferralQuantities,
 } from "common";
 import { getOrganization } from "../organization/organization.services";
 import { z } from "zod";
@@ -245,7 +251,6 @@ export const updateFundraiserHandler = async (
   }
 
   // Expenses or goal may have changed, so profit must be recomputed
-  await invalidateFundraiserAnalyticsCache(req.params.id);
 
   // Send Venmo setup email if venmoEmail was edited
   if (venmoEmailEdited) {
@@ -477,7 +482,6 @@ export const createFundraiserItemHandler = async (
   }
 
   // A new item without a unit cost can change whether profit is computable
-  await invalidateFundraiserAnalyticsCache(req.params.id);
 
   // remove irrelevant fields (admin-only route, so unit cost is included)
   const parsedItem = SellerItemSchema.safeParse(item);
@@ -561,7 +565,6 @@ export const updateFundraiserItemHandler = async (
   }
 
   // Unit cost edits recompute profit for all past orders
-  await invalidateFundraiserAnalyticsCache(req.params.fundraiserId);
 
   // remove irrelevant fields (admin-only route, so unit cost is included)
   const parsedItem = SellerItemSchema.safeParse(item);
@@ -620,7 +623,6 @@ export const deleteFundraiserItemHandler = async (
     return;
   }
 
-  await invalidateFundraiserAnalyticsCache(req.params.fundraiserId);
 
   res.status(200).json({
     message: "Successfully deleted fundraiser item",
@@ -723,49 +725,6 @@ export const deleteAnnouncementHandler = async (
   }
 
   res.status(200).json({ message: "Successfully deleted announcement" });
-};
-
-export const getFundraiserAnalyticsHandler = async (
-  req: Request<FundraiserRouteParams, any, {}, AnalyticsQueryParams>,
-  res: Response
-) => {
-  const fundraiser = await getFundraiser(req.params.id);
-  if (!fundraiser) {
-    res.status(404).json({ message: "Fundraiser not found" });
-    return;
-  }
-
-  // Check if user is admin of fundraiser's organization
-  if (
-    !fundraiser.organization.admins.some(
-      (admin) => admin.id === res.locals.user!.id
-    )
-  ) {
-    res
-      .status(403)
-      .json({ message: "Unauthorized to view fundraiser analytics" });
-    return;
-  }
-
-  try {
-    if (req.query.refresh === "true") {
-      await invalidateFundraiserAnalyticsCache(req.params.id);
-    }
-
-    const analytics = await getFundraiserAnalytics(req.params.id);
-    if (!analytics) {
-      res.status(500).json({ message: "Failed to retrieve analytics" });
-      return;
-    }
-
-    res.status(200).json({
-      message: "Analytics retrieved",
-      data: analytics,
-    });
-  } catch (error) {
-    console.error("Analytics handler error:", error);
-    res.status(500).json({ message: "Failed to retrieve analytics" });
-  }
 };
 
 export const getFundraiserCostsHandler = async (
@@ -936,6 +895,116 @@ export const deleteReferralHandler = async (
   }
 
   res.status(200).json({ message: "Referral deleted successfully" });
+};
+
+export const getOwnReferralCountHandler = async (
+  req: Request<FundraiserRouteParams, any, {}, {}>,
+  res: Response
+) => {
+  const referral = await getReferralWithOrders({
+    fundraiserId: req.params.id,
+    referrerId: res.locals.user!.id,
+  });
+  if (!referral) {
+    res.status(404).json({ message: "Referral not found" });
+    return;
+  }
+
+  if (!referral.approved) {
+    res.status(403).json({ message: "Referral is not approved" });
+    return;
+  }
+
+  const parsedCount = ReferralCountSchema.safeParse(
+    getReferralQuantities(referral.orders)
+  );
+  if (!parsedCount.success) {
+    res.status(500).json({ message: "Couldn't parse referral count" });
+    return;
+  }
+
+  res
+    .status(200)
+    .json({ message: "Referral count retrieved", data: parsedCount.data });
+};
+
+export const getReferrerOrdersHandler = async (
+  req: Request<ReferrerDetailRouteParams, any, {}, {}>,
+  res: Response
+) => {
+  const result = await getReferrerOrdersForFundraiser(
+    req.params.fundraiserId,
+    req.params.referrerId
+  );
+  if (!result) {
+    res.status(404).json({ message: "Referral not found" });
+    return;
+  }
+
+  if (
+    !result.fundraiser.organization.admins.some(
+      (admin) => admin.id === res.locals.user!.id
+    )
+  ) {
+    res.status(403).json({ message: "Unauthorized to view referrer orders" });
+    return;
+  }
+
+  const parsed = ReferrerOrdersResponseSchema.safeParse({
+    referrer: result.referrer,
+    orders: result.orders,
+  });
+  if (!parsed.success) {
+    res.status(500).json({ message: "Couldn't parse referrer orders" });
+    return;
+  }
+
+  res.status(200).json({ message: "Referrer orders retrieved", data: parsed.data });
+};
+
+export const getReferrerOtherFundraisersHandler = async (
+  req: Request<ReferrerDetailRouteParams, any, {}, {}>,
+  res: Response
+) => {
+  const referral = await getReferralByFundraiserAndReferrer(
+    req.params.fundraiserId,
+    req.params.referrerId
+  );
+  if (!referral) {
+    res.status(404).json({ message: "Referral not found" });
+    return;
+  }
+
+  if (
+    !referral.fundraiser.organization.admins.some(
+      (admin) => admin.id === res.locals.user!.id
+    )
+  ) {
+    res
+      .status(403)
+      .json({ message: "Unauthorized to view referrer fundraisers" });
+    return;
+  }
+
+  const orgCounts = await getReferrerOrderCountsForOrganization(
+    referral.fundraiser.organization.id,
+    req.params.referrerId
+  );
+
+  const otherFundraisers = orgCounts.filter(
+    (row) => row.fundraiserId !== req.params.fundraiserId
+  );
+
+  const parsed =
+    ReferrerOtherFundraisersResponseSchema.safeParse(otherFundraisers);
+  if (!parsed.success) {
+    res.status(500).json({ message: "Couldn't parse referrer fundraisers" });
+    return;
+  }
+
+  res
+    .status(200)
+    .json({ message: "Referrer fundraisers retrieved", data: parsed.data });
 };
 
 export const getFundraiserItemsAvailabilityHandler = async (

@@ -37,6 +37,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { ExportButton } from "./ExportButton";
 import { DataTableFacetedFilter } from "./DataTableFacetedFilter";
 import { z } from "zod";
@@ -47,6 +48,8 @@ type Order = z.infer<typeof CompleteOrderSchema>;
 const PAGE_SIZE_OPTIONS = [10, 25, 50, 100];
 // Page size used for the "All" option: larger than any fundraiser's order list
 const ALL_ROWS_PAGE_SIZE = 100_000;
+// Remembers whether this seller keeps the Referred By column on screen
+const SHOW_REFERRER_KEY = "curaise:orders:showReferrer";
 
 interface OrderTableProps<TValue> {
 	columns: ColumnDef<Order, TValue>[];
@@ -69,6 +72,27 @@ export function OrdersTable<TValue>({
 	});
 	const goToFirstPage = () =>
 		setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+
+	// The Referred By column can be hidden to save width. Hiding it only removes
+	// it from view: the search box and the Referred By filter keep working.
+	const [showReferrer, setShowReferrer] = useState(true);
+	useEffect(() => {
+		try {
+			if (localStorage.getItem(SHOW_REFERRER_KEY) === "false") {
+				setShowReferrer(false);
+			}
+		} catch {
+			// Storage unavailable (private window): keep the default
+		}
+	}, []);
+	const toggleShowReferrer = (checked: boolean) => {
+		setShowReferrer(checked);
+		try {
+			localStorage.setItem(SHOW_REFERRER_KEY, String(checked));
+		} catch {
+			// Storage unavailable: the choice just won't be remembered
+		}
+	};
 
 	const table = useReactTable({
 		data,
@@ -102,9 +126,9 @@ export function OrdersTable<TValue>({
 			goToFirstPage();
 		},
 		onRowSelectionChange: setRowSelection,
-		// The id column is only there so the search box can match order IDs
-		initialState: { columnVisibility: { id: false } },
 		state: {
+			// The id column is only there so the search box can match order IDs
+			columnVisibility: { id: false, referrer: showReferrer },
 			sorting,
 			columnFilters,
 			globalFilter,
@@ -159,23 +183,74 @@ export function OrdersTable<TValue>({
 		}));
 	};
 
+	// One option per referrer on these orders, then "No referral" (the referrer
+	// column is blank for orders without one)
+	const getReferrerOptions = (orders: Order[]) => {
+		const names = new Set<string>();
+		orders.forEach((order) => {
+			if (order.referral) names.add(order.referral.referrer.name);
+		});
+		return [
+			...Array.from(names)
+				.sort((a, b) => a.localeCompare(b))
+				.map((name) => ({ label: name, value: name })),
+			{ label: "No referral", value: "" },
+		];
+	};
+
 	return (
 		<div className="space-y-4">
-			<div className="flex items-center py-4">
+			{/* Search on the left, table actions on the right. When the row is too
+			    narrow the actions drop below the search, still on one line. */}
+			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pt-4">
 				<Input
-					placeholder="Filter by name, netID, or order ID"
+					placeholder="Filter by name, netID, referrer, or order ID"
 					value={globalFilter}
 					onChange={(e) => table.setGlobalFilter(e.target.value)}
-					className="max-w-sm rounded-lg border border-solid border-[#68b0ab]"
+					className="min-w-0 max-w-sm flex-[1_1_16rem] rounded-lg border border-solid border-[#68b0ab]"
 				/>
+				<div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+					<label className="inline-flex cursor-pointer items-center gap-2 whitespace-nowrap text-sm text-muted-foreground">
+						<Switch
+							checked={showReferrer}
+							onCheckedChange={toggleShowReferrer}
+						/>
+						Show referrer
+					</label>
+					{/* Export and Reset stay together when a phone-width row wraps */}
+					<div className="flex items-center gap-2">
+						<ExportButton
+							orders={exportRows.map((row) => row.original)}
+							fundraiserName={fundraiserName}
+							label={
+								selectedCount > 0
+									? `Export ${selectedCount} selected`
+									: "Export"
+							}
+						/>
+						<Button
+							variant="outline"
+							onClick={resetFilters}
+							className="rounded-lg border border-solid border-[#68b0ab]">
+							Reset
+						</Button>
+					</div>
+				</div>
 			</div>
-			<div className="flex flex-wrap items-center gap-4">
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-3">
 				{/* Same order as the columns they filter appear in the table */}
 				{table.getColumn("orderDetails") && data.length > 0 && (
 					<DataTableFacetedFilter
 						column={table.getColumn("orderDetails")}
 						title="Item(s)"
 						options={getUniqueItems(data)}
+					/>
+				)}
+				{table.getColumn("referrer") && data.length > 0 && (
+					<DataTableFacetedFilter
+						column={table.getColumn("referrer")}
+						title="Referred By"
+						options={getReferrerOptions(data)}
 					/>
 				)}
 				{table.getColumn("paymentMethod") && (
@@ -210,26 +285,11 @@ export function OrdersTable<TValue>({
 						]}
 					/>
 				)}
-				<p className="text-sm text-muted-foreground" aria-live="polite">
+				<p
+					className="whitespace-nowrap text-sm text-muted-foreground"
+					aria-live="polite">
 					{countLabel}
 				</p>
-				<div className="ml-auto space-x-2">
-					<ExportButton
-						orders={exportRows.map((row) => row.original)}
-						fundraiserName={fundraiserName}
-						label={
-							selectedCount > 0
-								? `Export ${selectedCount} selected`
-								: "Export"
-						}
-					/>
-					<Button
-						variant="outline"
-						onClick={resetFilters}
-						className="rounded-lg border border-solid border-[#68b0ab]">
-						Reset
-					</Button>
-				</div>
 			</div>
 
 			<div className="rounded-md border">

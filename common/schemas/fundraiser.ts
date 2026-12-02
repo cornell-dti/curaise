@@ -23,6 +23,10 @@ export const ReferralSchema = z.object({
   referrer: UserSchema,
 });
 
+export const ReferralCountSchema = z.object({
+  orderCount: z.number().int().nonnegative(),
+});
+
 export const BasicFundraiserSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(255),
@@ -156,3 +160,14 @@ export type FundraiserCosts = z.infer<typeof FundraiserCostsSchema>;
 export const CreateAnnouncementBody = z.object({
   message: z.string(),
 });
+
+export const ReferrerOtherFundraiserSchema = z.object({
+  fundraiserId: z.string().uuid(),
+  fundraiserName: z.string(),
+  orderCount: z.number().int().nonnegative(),
+  pendingOrderCount: z.number().int().nonnegative(),
+});
+
+export const ReferrerOtherFundraisersResponseSchema = z.array(
+  ReferrerOtherFundraiserSchema
+);

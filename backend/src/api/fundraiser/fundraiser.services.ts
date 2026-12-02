@@ -1,5 +1,5 @@
 import { prisma } from "../../utils/prisma";
-import { Item } from "../../generated/client";
+import { Item, Prisma } from "../../generated/client";
 import {
   CreateFundraiserBody,
   UpdateFundraiserBody,
@@ -8,65 +8,9 @@ import {
   CreatePickupEventBody,
   UpdatePickupEventBody,
   CreateAnnouncementBody,
+  isConfirmedOrder,
 } from "common";
 import { z } from "zod";
-import memclient from "../../utils/memjs";
-
-// v2: analytics gained cost fields; bumping the key keeps older cache entries
-// (without them) from being incrementally updated after deploy.
-const analyticsCacheKey = (fundraiserId: string) =>
-  `fundraiser_analytics_v2_${fundraiserId}`;
-
-const roundMoney = (value: number) => Math.round(value * 100) / 100;
-
-/**
- * Whether the seller has entered enough cost data to compute a real profit.
- * Either a fundraiser-level expenses total is set (items without a unit cost
- * are then assumed to be covered by it), or every item has a unit cost.
- */
-export const hasCompleteCostData = (
-  expenses: number | null,
-  items: Array<{ unitCost: unknown }>
-) =>
-  expenses !== null ||
-  (items.length > 0 && items.every((item) => item.unitCost != null));
-
-/**
- * Profit from seller-entered costs, or null if costs aren't entered.
- * profit = revenue - sum(quantity * unitCost) - expenses
- */
-export const computeProfit = ({
-  revenue,
-  itemCost,
-  expenses,
-  hasCostData,
-}: {
-  revenue: number;
-  itemCost: number;
-  expenses: number | null;
-  hasCostData: boolean;
-}): number | null =>
-  hasCostData ? roundMoney(revenue - itemCost - (expenses ?? 0)) : null;
-
-const orderItemsCost = (
-  items: Array<{ quantity: number; item: { unitCost?: unknown } }>
-) =>
-  items.reduce(
-    (sum, orderItem) =>
-      sum +
-      orderItem.quantity *
-        (orderItem.item.unitCost == null ? 0 : Number(orderItem.item.unitCost)),
-    0
-  );
-
-const refreshProfit = (analytics: FundraiserAnalytics) => {
-  analytics.profit = computeProfit({
-    revenue: analytics.total_revenue,
-    itemCost: analytics.item_cost,
-    expenses: analytics.expenses,
-    hasCostData: analytics.has_cost_data,
-  });
-};
 
 export const getFundraiser = async (fundraiserId: string) => {
   const fundraiser = await prisma.fundraiser.findUnique({
@@ -117,48 +61,50 @@ export const getFundraiserItems = async (fundraiserId: string) => {
   return items;
 };
 
+const fundraiserOrderInclude = {
+  buyer: true,
+  fundraiser: {
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      published: true,
+      goalAmount: true,
+      imageUrls: true,
+      buyingStartsAt: true,
+      buyingEndsAt: true,
+      organization: {
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          authorized: true,
+          logoUrl: true,
+        },
+      },
+      pickupEvents: {
+        orderBy: {
+          startsAt: "asc",
+        },
+      },
+    },
+  },
+  items: {
+    select: { quantity: true, item: true },
+  },
+  referral: {
+    include: {
+      referrer: true,
+    },
+  },
+} satisfies Prisma.OrderInclude;
+
 export const getFundraiserOrders = async (fundraiserId: string) => {
   const orders = await prisma.order.findMany({
     where: {
       fundraiserId,
     },
-    include: {
-      buyer: true,
-      fundraiser: {
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          published: true,
-          goalAmount: true,
-          imageUrls: true,
-          buyingStartsAt: true,
-          buyingEndsAt: true,
-          organization: {
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              authorized: true,
-              logoUrl: true,
-            },
-          },
-          pickupEvents: {
-            orderBy: {
-              startsAt: "asc",
-            },
-          },
-        },
-      },
-      items: {
-        select: { quantity: true, item: true },
-      },
-      referral: {
-        include: {
-          referrer: true,
-        },
-      },
-    },
+    include: fundraiserOrderInclude,
     orderBy: {
       createdAt: "desc",
     },
@@ -566,6 +512,129 @@ export const getFundraiserCosts = async (fundraiserId: string) => {
   return fundraiser;
 };
 
+export const getReferralWithOrders = async (referralKey: {
+  fundraiserId: string;
+  referrerId: string;
+}) => {
+  const referral = await prisma.referral.findUnique({
+    where: { fundraiserId_referrerId: referralKey },
+    select: {
+      approved: true,
+      orders: {
+        select: {
+          paymentStatus: true,
+          pickedUp: true,
+          items: {
+            select: { quantity: true, item: { select: { price: true } } },
+          },
+        },
+      },
+    },
+  });
+
+  return referral;
+};
+
+/** Orders that count toward referral totals (matches seller referrals table). */
+export const PAID_OR_PICKED_UP = {
+  OR: [{ paymentStatus: "CONFIRMED" as const }, { pickedUp: true }],
+};
+
+export const getReferralByFundraiserAndReferrer = async (
+  fundraiserId: string,
+  referrerId: string
+) => {
+  return prisma.referral.findUnique({
+    where: {
+      fundraiserId_referrerId: { fundraiserId, referrerId },
+    },
+    include: {
+      referrer: true,
+      fundraiser: {
+        select: {
+          id: true,
+          organizationId: true,
+          organization: {
+            select: {
+              id: true,
+              admins: {
+                select: { id: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+};
+
+export const getReferrerOrdersForFundraiser = async (
+  fundraiserId: string,
+  referrerId: string
+) => {
+  const referral = await getReferralByFundraiserAndReferrer(
+    fundraiserId,
+    referrerId
+  );
+  if (!referral) {
+    return null;
+  }
+
+  const orders = await prisma.order.findMany({
+    where: {
+      fundraiserId,
+      referralId: referral.id,
+    },
+    include: fundraiserOrderInclude,
+    orderBy: {
+      createdAt: "desc",
+    },
+  });
+
+  return {
+    referrer: referral.referrer,
+    orders,
+    fundraiser: referral.fundraiser,
+  };
+};
+
+/**
+ * Per-fundraiser order counts for one referrer in an organization.
+ * orderCount is CONFIRMED or picked-up orders (same rule as the seller referrals table); pendingOrderCount is the rest.
+ */
+export const getReferrerOrderCountsForOrganization = async (
+  organizationId: string,
+  referrerId: string
+) => {
+  const referrals = await prisma.referral.findMany({
+    where: {
+      fundraiser: { organizationId },
+      referrerId,
+    },
+    select: {
+      fundraiser: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      orders: {
+        select: { paymentStatus: true, pickedUp: true },
+      },
+    },
+  });
+
+  return referrals.map(({ fundraiser, orders }) => {
+    const orderCount = orders.filter(isConfirmedOrder).length;
+    return {
+      fundraiserId: fundraiser.id,
+      fundraiserName: fundraiser.name,
+      orderCount,
+      pendingOrderCount: orders.length - orderCount,
+    };
+  });
+};
+
 export const getFundraiserItemsWithAvailability = async (
   fundraiserId: string
 ) => {
@@ -592,9 +661,7 @@ export const getItemConfirmedCount = async (itemId: string): Promise<number> => 
   const result = await prisma.orderItems.aggregate({
     where: {
       itemId,
-      order: {
-        OR: [{ paymentStatus: "CONFIRMED" }, { pickedUp: true }],
-      },
+      order: PAID_OR_PICKED_UP,
     },
     _sum: {
       quantity: true,
@@ -618,9 +685,7 @@ export const getItemsConfirmedCounts = async (
     by: ["itemId"],
     where: {
       itemId: { in: itemIds },
-      order: {
-        OR: [{ paymentStatus: "CONFIRMED" }, { pickedUp: true }],
-      },
+      order: PAID_OR_PICKED_UP,
     },
     _sum: {
       quantity: true,
@@ -658,340 +723,4 @@ export const validateCapUpdate = async (
   }
 
   return { valid: true };
-};
-
-export interface FundraiserAnalytics {
-  total_revenue: number;
-  total_orders: number;
-  orders_picked_up: number;
-  items: Record<string, number>; // units sold for each item
-  pending_orders: number;
-  // null when the seller hasn't entered costs; never an estimate
-  profit: number | null;
-  has_cost_data: boolean;
-  item_cost: number; // sum of quantity * unitCost over counted orders
-  expenses: number | null;
-  goal_amount: number;
-  sale_data: Record<string, number>; // orders sold on a particular day
-  revenue_data: Record<string, number>; // revenue earned on a particular day
-  start_date: Date;
-  end_date: Date;
-}
-
-/**
- * Calculates fundraiser analytics from orders and caches the result
- * @param fundraiserId - The ID of the fundraiser to calculate analytics for
- * @returns Promise<FundraiserAnalytics> - Analytics data including revenue, orders, and item statistics
- */
-export const calculateAndCacheFundraiserAnalytics = async (
-  fundraiserId: string
-) => {
-  const [orders, fundraiser, items] = await Promise.all([
-    getFundraiserOrders(fundraiserId),
-    getFundraiser(fundraiserId),
-    getFundraiserItems(fundraiserId),
-  ]);
-
-  const expenses =
-    fundraiser?.expenses == null ? null : Number(fundraiser.expenses);
-
-  const analytics: FundraiserAnalytics = {
-    total_revenue: 0,
-    total_orders: orders.length,
-    orders_picked_up: 0,
-    items: {},
-    pending_orders: 0,
-    profit: null,
-    has_cost_data: hasCompleteCostData(expenses, items),
-    item_cost: 0,
-    expenses,
-    goal_amount: Number(fundraiser?.goalAmount) ?? 0,
-    sale_data: {},
-    revenue_data: {},
-    // Create invalid Date object if these attributes don't persist
-    start_date: fundraiser?.buyingStartsAt ?? new Date(NaN),
-    end_date: fundraiser?.buyingEndsAt ?? new Date(NaN),
-  };
-
-  orders.forEach((order) => {
-    let orderTotal = 0;
-    const isPaidOrPickedUp =
-      order.pickedUp || order.paymentStatus === "CONFIRMED";
-
-    if (order.pickedUp) {
-      analytics.orders_picked_up++;
-    }
-
-    if (isPaidOrPickedUp) {
-      order.items.forEach((orderItem) => {
-        const itemTotal = orderItem.quantity * Number(orderItem.item.price);
-        orderTotal += itemTotal;
-        analytics.items[orderItem.item.name] =
-          (analytics.items[orderItem.item.name] || 0) + orderItem.quantity;
-      });
-
-      // Revenue and costs only consider the orders that are picked up or paid
-      analytics.total_revenue += orderTotal;
-      analytics.item_cost += orderItemsCost(order.items);
-
-      // Track revenue by date only for paid or picked up orders
-      const orderDate = order.createdAt.toISOString().split("T")[0];
-      analytics.revenue_data[orderDate] =
-        (analytics.revenue_data[orderDate] || 0) + orderTotal;
-    } else {
-      analytics.pending_orders++;
-    }
-
-    // Track sales by date for all orders
-    const orderDate = order.createdAt.toISOString().split("T")[0]; // Only keep the YYYY-MM-DD portion
-    analytics.sale_data[orderDate] = (analytics.sale_data[orderDate] || 0) + 1;
-  });
-
-  refreshProfit(analytics);
-
-  const cacheKey = analyticsCacheKey(fundraiserId);
-  try {
-    await memclient.set(cacheKey, JSON.stringify(analytics), { expires: 300 }); // Cache expires after 5 minutes
-  } catch (error) {
-    console.error("Failed to cache analytics:", error);
-  }
-  return analytics;
-};
-
-/**
- * Retrieves fundraiser analytics from cache or calculates if not cached
- * @param fundraiserId - The ID of the fundraiser to get analytics for
- * @returns Promise<FundraiserAnalytics> - Analytics data from cache or freshly calculated
- */
-export const getFundraiserAnalytics = async (fundraiserId: string) => {
-  // Fundraiser specific id to access the cache
-  const cacheKey = analyticsCacheKey(fundraiserId);
-
-  try {
-    const cached = await memclient.get(cacheKey);
-    if (cached.value) {
-      console.log("Found in cache");
-      return JSON.parse(cached.value.toString());
-    }
-  } catch (error) {
-    console.error("Failed to get cached analytics:", error);
-  }
-  console.log("Cache miss - calculating fresh analytics");
-  return await calculateAndCacheFundraiserAnalytics(fundraiserId);
-};
-
-/**
- * Invalidates the cached analytics for a specific fundraiser
- * @param fundraiserId - The ID of the fundraiser whose cache should be invalidated
- * @returns Promise<void>
- */
-// This is tentative for now, need to decide when the cache will be invalidated for the fundraiser
-export const invalidateFundraiserAnalyticsCache = async (
-  fundraiserId: string
-) => {
-  const cacheKey = analyticsCacheKey(fundraiserId);
-  try {
-    console.log("Invalidating cache for key:", cacheKey);
-    const result = await memclient.delete(cacheKey);
-    console.log("Cache invalidation result:", result);
-  } catch (error) {
-    console.error("Failed to invalidate analytics cache:", error);
-  }
-};
-
-/**
- * Peek operation to check if cached analytics exist without computing new ones
- * @param cacheKey - The cache key to check
- * @returns Promise<FundraiserAnalytics | null> - Analytics data if cache exists, null otherwise
- */
-const peekCachedAnalytics = async (
-  cacheKey: string
-): Promise<FundraiserAnalytics | null> => {
-  try {
-    const cached = await memclient.get(cacheKey);
-
-    // Return null if cache doesn't exist - do NOT recalculate
-    if (!cached.value) {
-      return null;
-    }
-
-    return JSON.parse(cached.value.toString());
-  } catch (error) {
-    console.error("Failed to peek cached analytics:", error);
-    return null;
-  }
-};
-
-/**
- * Updates cached analytics when a new order is created
- * Increments total orders, pending orders, and updates sale/revenue data by date
- * Only updates if cache already exists - does not create new cache
- * @param fundraiserId - The ID of the fundraiser
- * @param orderDate - The date the order was created
- * @returns Promise<void>
- */
-export const updateCacheForNewOrder = async (
-  fundraiserId: string,
-  orderDate: Date
-) => {
-  const cacheKey = analyticsCacheKey(fundraiserId);
-  try {
-    // Peek at cache - only update if it exists
-    const analytics = await peekCachedAnalytics(cacheKey);
-    if (!analytics) {
-      console.log("No cache found for new order - skipping update");
-      return;
-    }
-
-    // Increment counters
-    analytics.total_orders++;
-    analytics.pending_orders++;
-
-    // Update sales data by date
-    const dateKey = orderDate.toISOString().split("T")[0];
-
-    // Update sale data by date
-    analytics.sale_data[dateKey] = (analytics.sale_data[dateKey] || 0) + 1;
-
-    // Save updated analytics back to cache
-    await memclient.set(cacheKey, JSON.stringify(analytics), { expires: 300 });
-    console.log("Cached value updated for new added order");
-  } catch (error) {
-    console.error("Failed to update cache for new order:", error);
-  }
-};
-
-/**
- * Updates cached analytics when an order is marked as picked up
- * Increments picked up count, decrements pending, adds revenue, items, and profit
- * Only updates if cache already exists - does not create new cache
- * @param fundraiserId - The ID of the fundraiser
- * @param order - The order object with items included
- * @returns Promise<void>
- */
-export const updateCacheForOrderPickup = async (
-  fundraiserId: string,
-  order: {
-    createdAt: Date;
-    items: Array<{
-      quantity: number;
-      item: {
-        name: string;
-        price: number | any;
-        unitCost?: number | any;
-      };
-    }>;
-  },
-  paymentStatus: string
-) => {
-  const cacheKey = analyticsCacheKey(fundraiserId);
-  try {
-    // Peek at cache - only update if it exists
-    const analytics = await peekCachedAnalytics(cacheKey);
-    if (!analytics) {
-      console.log("No cache found for order pickup - skipping update");
-      return;
-    }
-
-    // Calculate order total and update items
-    let orderTotal = 0;
-    order.items.forEach((orderItem) => {
-      const itemTotal = orderItem.quantity * Number(orderItem.item.price);
-      orderTotal += itemTotal;
-      analytics.items[orderItem.item.name] =
-        (analytics.items[orderItem.item.name] || 0) + orderItem.quantity;
-    });
-
-    // Update counters
-    analytics.orders_picked_up++;
-
-    // Only update revenue and pending count if order was not already CONFIRMED
-    // CONFIRMED orders already had their revenue counted when payment was confirmed
-    if (paymentStatus !== "CONFIRMED") {
-      analytics.pending_orders--;
-      analytics.total_revenue += orderTotal;
-      analytics.item_cost += orderItemsCost(order.items);
-      refreshProfit(analytics);
-
-      // Update revenue data by date
-      const dateKey = order.createdAt.toISOString().split("T")[0];
-      analytics.revenue_data[dateKey] =
-        (analytics.revenue_data[dateKey] || 0) + orderTotal;
-    }
-
-    // Save updated analytics back to cache
-    await memclient.set(cacheKey, JSON.stringify(analytics), { expires: 300 });
-    console.log("Cached value updated for pickedup order");
-  } catch (error) {
-    console.error("Failed to update cache for order pickup:", error);
-  }
-};
-
-/**
- * Updates cached analytics when an order payment is confirmed
- * Decrements pending orders, adds revenue, items, and profit
- * Only updates if cache already exists - does not create new cache
- * @param fundraiserId - The ID of the fundraiser
- * @param order - The order object with items included
- * @returns Promise<void>
- */
-export const updateCacheForOrderConfirmation = async (
-  fundraiserId: string,
-  order: {
-    pickedUp: boolean;
-    createdAt: Date;
-    items: Array<{
-      quantity: number;
-      item: {
-        name: string;
-        price: number | any;
-        unitCost?: number | any;
-      };
-    }>;
-  }
-) => {
-  const cacheKey = analyticsCacheKey(fundraiserId);
-  try {
-    // Peek at cache - only update if it exists
-    const analytics = await peekCachedAnalytics(cacheKey);
-    if (!analytics) {
-      console.log("No cache found for order confirmation - skipping update");
-      return;
-    }
-
-    // If order was already picked up, items/revenue were already counted
-    // Only decrement pending_orders in that case
-    if (order.pickedUp) {
-      analytics.pending_orders--;
-      await memclient.set(cacheKey, JSON.stringify(analytics), { expires: 300 });
-      console.log("Cached value updated for confirmed order (already picked up)");
-      return;
-    }
-
-    // Calculate order total and update items
-    let orderTotal = 0;
-    order.items.forEach((orderItem) => {
-      const itemTotal = orderItem.quantity * Number(orderItem.item.price);
-      orderTotal += itemTotal;
-      analytics.items[orderItem.item.name] =
-        (analytics.items[orderItem.item.name] || 0) + orderItem.quantity;
-    });
-
-    // Update counters and revenue
-    analytics.pending_orders--;
-    analytics.total_revenue += orderTotal;
-    analytics.item_cost += orderItemsCost(order.items);
-    refreshProfit(analytics);
-
-    // Update revenue data by date
-    const dateKey = order.createdAt.toISOString().split("T")[0];
-    analytics.revenue_data[dateKey] =
-      (analytics.revenue_data[dateKey] || 0) + orderTotal;
-
-    // Save updated analytics back to cache
-    await memclient.set(cacheKey, JSON.stringify(analytics), { expires: 300 });
-    console.log("Cached value updated for confirmed order");
-  } catch (error) {
-    console.error("Failed to update cache for order confirmation:", error);
-  }
 };

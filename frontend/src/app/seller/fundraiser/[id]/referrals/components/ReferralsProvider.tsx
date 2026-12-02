@@ -88,7 +88,11 @@ export function ReferralsProvider({
             void refetch();
           },
         )
-        .subscribe();
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            void refetch();
+          }
+        });
     };
 
     void setupRealtime();

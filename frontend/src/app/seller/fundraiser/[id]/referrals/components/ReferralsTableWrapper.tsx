@@ -8,10 +8,17 @@ import {
 } from "./ReferralsTableColumns";
 import { ReferralsExportButton } from "./ReferralsExportButton";
 import { useReferrals } from "./ReferralsProvider";
-import { CompleteOrderSchema } from "common/schemas/order";
+import { IncludePendingSwitch } from "../../components/IncludePendingSwitch";
+import { useOrders } from "../../orders/components/OrdersProvider";
+import {
+	CompleteOrderSchema,
+	getReferralQuantities,
+	isConfirmedOrder,
+} from "common/schemas/order";
 import { z } from "zod";
 import { toast } from "sonner";
 import { mutationFetch } from "@/lib/fetcher";
+import { usePendingProgress } from "@/hooks/usePendingProgress";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -25,56 +32,56 @@ import {
 
 type Order = z.infer<typeof CompleteOrderSchema>;
 
+const getOrderTotal = (order: Order) =>
+	order.items.reduce(
+		(total, { item, quantity }) => total + Number(item.price) * quantity,
+		0,
+	);
+
 interface ReferralsTableWrapperProps {
-	orders: Order[];
 	fundraiserName: string;
 }
 
 export function ReferralsTableWrapper({
-	orders,
 	fundraiserName,
 }: ReferralsTableWrapperProps) {
 	const { referrals, fundraiserId, refetch } = useReferrals();
+	const { orders } = useOrders();
+	const [includePending, setIncludePending] = useState(true);
+	const pendingProgress = usePendingProgress(includePending);
 	const [toRemove, setToRemove] = useState<ReferralWithQuantities | null>(
 		null,
 	);
 	const [isRemoving, setIsRemoving] = useState(false);
 
-	// Calculate order count and amount raised for each referral
 	const referralsWithQuantities: ReferralWithQuantities[] = useMemo(
 		() =>
 			referrals.map((referral) => {
-				const attributedOrders = orders.filter(
+				const referralOrders = orders.filter(
 					(order) => order.referral?.id === referral.id,
 				);
-				// Only count orders that are confirmed (paid or picked up)
-				const referralOrders = attributedOrders.filter(
-					(order) => order.paymentStatus === "CONFIRMED" || order.pickedUp,
+				const quantities = getReferralQuantities(referralOrders);
+				const pendingOrders = referralOrders.filter(
+					(order) => !isConfirmedOrder(order),
 				);
-
-				const amountRaised = referralOrders.reduce(
-					(total, order) =>
-						total +
-						order.items.reduce(
-							(sum, item) => sum + Number(item.item.price) * item.quantity,
-							0,
-						),
+				const pendingAmount = pendingOrders.reduce(
+					(total, order) => total + getOrderTotal(order),
 					0,
 				);
-
 				return {
 					...referral,
-					orderCount: referralOrders.length,
-					amountRaised,
-					attributedOrderCount: attributedOrders.length,
+					...quantities,
+					pendingOrderCount: pendingOrders.length,
+					pendingAmount,
+					totalAmount: quantities.amountRaised + pendingAmount,
 				};
 			}),
 		[referrals, orders],
 	);
 
 	const columns = useMemo(
-		() => getReferralsColumns({ onRemove: setToRemove }),
-		[],
+		() => getReferralsColumns({ fundraiserId, onRemove: setToRemove }),
+		[fundraiserId],
 	);
 
 	const handleRemove = async () => {
@@ -104,11 +111,20 @@ export function ReferralsTableWrapper({
 			<ReferralsTable
 				columns={columns}
 				data={referralsWithQuantities}
+				includePending={includePending}
+				pendingProgress={pendingProgress}
 				toolbar={
-					<ReferralsExportButton
-						referrals={referralsWithQuantities}
-						fundraiserName={fundraiserName}
-					/>
+					<div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+						<IncludePendingSwitch
+							checked={includePending}
+							onCheckedChange={setIncludePending}
+						/>
+						<ReferralsExportButton
+							referrals={referralsWithQuantities}
+							fundraiserName={fundraiserName}
+							includePending={includePending}
+						/>
+					</div>
 				}
 			/>
 

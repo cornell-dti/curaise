@@ -1,12 +1,7 @@
 import { Prisma, PaymentMethod } from "../../generated/client";
 import { prisma } from "../../utils/prisma";
-import { CreateOrderBody } from "common";
+import { CreateOrderBody, isConfirmedOrder } from "common";
 import { z } from "zod";
-import {
-  updateCacheForNewOrder,
-  updateCacheForOrderPickup,
-  updateCacheForOrderConfirmation,
-} from "../fundraiser/fundraiser.services";
 import { Decimal } from "decimal.js";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { TZDate } from "@date-fns/tz";
@@ -275,9 +270,6 @@ export const createOrder = async (
     { isolationLevel: "Serializable" }
   );
 
-  // Update analytics cache outside transaction
-  await updateCacheForNewOrder(orderBody.fundraiserId, order.createdAt);
-
   return order;
 };
 
@@ -304,8 +296,7 @@ export const completeOrderPickup = async (orderId: string) => {
         throw new Error("Order not found");
       }
 
-      const isAlreadyCountedAgainstCap =
-        existingOrder.paymentStatus === "CONFIRMED" || existingOrder.pickedUp;
+      const isAlreadyCountedAgainstCap = isConfirmedOrder(existingOrder);
 
       // Manual orders were allowed past the cap when created, so re-marking
       // one as picked up (after an undo) must not be blocked by the cap.
@@ -364,7 +355,6 @@ export const completeOrderPickup = async (orderId: string) => {
                   name: true,
                   description: true,
                   price: true,
-                  unitCost: true,
                   imageUrl: true,
                   offsale: true,
                   category: true,
@@ -381,13 +371,6 @@ export const completeOrderPickup = async (orderId: string) => {
       });
     },
     { isolationLevel: "Serializable" }
-  );
-
-  // Update analytics cache for the fundraiser when an order is picked up, so pending order and picked up order counts are not stale
-  await updateCacheForOrderPickup(
-    order.fundraiser.id,
-    order,
-    order.paymentStatus,
   );
 
   return order;
@@ -456,7 +439,6 @@ export const undoOrderPickup = async (orderId: string) => {
               name: true,
               description: true,
               price: true,
-              unitCost: true,
               imageUrl: true,
               offsale: true,
               category: true,
@@ -472,13 +454,6 @@ export const undoOrderPickup = async (orderId: string) => {
     },
   });
 
-  // Update analytics cache for the fundraiser when an order is picked up, so pending order and picked up order counts are not stale
-  await updateCacheForOrderPickup(
-    order.fundraiser.id,
-    order,
-    order.paymentStatus,
-  );
-
   return order;
 };
 
@@ -490,7 +465,6 @@ const confirmedOrderInclude = {
         select: {
           name: true,
           price: true,
-          unitCost: true,
         },
       },
     },
@@ -532,7 +506,6 @@ export const confirmOrderPayment = async (
   orderId: string,
   paymentMethod?: PaymentMethod,
 ) => {
-  let alreadyConfirmed = false;
   const order = await prisma.$transaction(
     async (tx) => {
       const existingOrder = await tx.order.findUnique({
@@ -551,10 +524,8 @@ export const confirmOrderPayment = async (
         throw new Error("Order not found");
       }
 
-      // Already confirmed: return it unchanged so the analytics cache
-      // isn't updated a second time for the same order.
+      // Already confirmed: return it unchanged.
       if (existingOrder.paymentStatus === "CONFIRMED") {
-        alreadyConfirmed = true;
         return tx.order.findUniqueOrThrow({
           where: { id: orderId },
           include: confirmedOrderInclude,
@@ -581,11 +552,6 @@ export const confirmOrderPayment = async (
     },
     { isolationLevel: "Serializable" }
   );
-
-  // Update analytics cache for the fundraiser when payment is confirmed
-  if (!alreadyConfirmed) {
-    await updateCacheForOrderConfirmation(order.fundraiser.id, order);
-  }
 
   return order;
 };
