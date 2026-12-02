@@ -261,6 +261,7 @@ export function ManualOrderModal({
                     disableIncrement={isUnavailable}
                     // Manual orders stay open after pickup ends (walk-up sales)
                     isPast={false}
+                    alwaysShowCard
                   />
                 );
               })}

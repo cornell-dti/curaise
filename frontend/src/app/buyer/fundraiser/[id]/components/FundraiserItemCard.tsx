@@ -18,6 +18,7 @@ export function FundraiserItemCard({
   isOutOfStock = false,
   disableIncrement = false,
   isPast,
+  alwaysShowCard = false,
 }: {
   item: z.infer<typeof CompleteItemSchema>;
   amount: number;
@@ -26,6 +27,10 @@ export function FundraiserItemCard({
   isOutOfStock?: boolean;
   disableIncrement?: boolean;
   isPast: boolean;
+  // The phone layout is a plain tile with no quantity control (buyers tap
+  // through to the item page). Set this where the control is the only way to
+  // add an item, such as the seller's manual order dialog.
+  alwaysShowCard?: boolean;
 }) {
   const [showAmount, setShowAmount] = useState(false);
   const selectorRef = useRef<HTMLDivElement>(null);
@@ -90,7 +95,12 @@ export function FundraiserItemCard({
   return (
     <>
       {/* Mobile: Simple list style like fundraisers */}
-      <div className="md:hidden flex flex-col gap-[15px] w-full">
+      <div
+        className={cn(
+          "flex flex-col gap-[15px] w-full",
+          alwaysShowCard ? "hidden" : "md:hidden",
+        )}
+      >
         {/* Image */}
         <div className="bg-white h-[240px] rounded-md shadow-[2px_2px_5px_0px_rgba(140,140,140,0.25)] overflow-hidden relative">
           {item.imageUrl ? (
@@ -128,7 +138,12 @@ export function FundraiserItemCard({
       </div>
 
       {/* Desktop: Card style */}
-      <div className="hidden md:flex border rounded-md flex-col overflow-hidden h-full hover:scale-105 transition-transform duration-150">
+      <div
+        className={cn(
+          "border rounded-md flex-col overflow-hidden h-full hover:scale-105 transition-transform duration-150",
+          alwaysShowCard ? "flex" : "hidden md:flex",
+        )}
+      >
         <div className="relative w-full h-48 bg-gray-200">
           {item.imageUrl ? (
             <Image
