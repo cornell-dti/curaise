@@ -10,7 +10,6 @@ import {
 import { PaymentStatusBadge } from "@/components/custom/PaymentStatusBadge";
 import { z } from "zod";
 import { BasicOrderSchema } from "common";
-import { Button } from "../ui/button";
 import Link from "next/link";
 import { LocalDate } from "@/components/ui/LocalDate";
 
@@ -25,7 +24,7 @@ const OrderCard = ({
 
   return (
     <Link href={`/buyer/order/${order.id}`} className="block rounded-2xl">
-      <Card className="overflow-hidden border border-gray-200 rounded-2xl transition-shadow hover:shadow-md">
+      <Card className="overflow-hidden border border-gray-200 rounded-2xl hover:shadow-md hover:translate-y-[-2px] transition-all duration-200">
         <CardHeader className="pb-3">
           {/* Mobile: badge on top, then text
               Desktop: text left, badge right (same as before) */}
@@ -82,16 +81,8 @@ const OrderCard = ({
           </div>
         </CardContent>
 
-        <CardFooter className="flex flex-col gap-2 pt-3 sm:flex-row sm:justify-between">
+        <CardFooter className="pt-3">
           <div className="text-xs text-gray-400">Order Id: {order.id}</div>
-          <Button
-            variant="outline"
-            size="sm"
-            asChild
-            className="h-9 w-full text-sm sm:w-auto"
-          >
-            <span>View Order Details</span>
-          </Button>
         </CardFooter>
       </Card>
     </Link>
