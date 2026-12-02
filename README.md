@@ -22,6 +22,7 @@ cd frontend && pnpm dev  # terminal 2, port 8080
 ## Contributors
 
 ### Fall 2026
+
 - William Chen (Designer)
 - Eddie Hu (TPM)
 - Emir Icyer (Developer)
@@ -32,8 +33,12 @@ cd frontend && pnpm dev  # terminal 2, port 8080
 - Arsh Singh (TPM)
 - Andrew Wilmott (PM)
 - Steven Yu (Advisor)
+- Yilin Yang (PMM)
+- Hailey Yoon (Developer)
+- Jack Barillaro (Designer)
 
 ### Spring 2026
+
 - Frank Dai (Developer)
 - Eddie Hu (Developer)
 - Angela Koo (APM)
@@ -46,6 +51,7 @@ cd frontend && pnpm dev  # terminal 2, port 8080
 - Steven Yu (TPM)
 
 ### Fall 2025
+
 - Lucy Bazezy (Designer)
 - Frank Dai (Developer)
 - Olivia Lee (Designer)
@@ -58,6 +64,7 @@ cd frontend && pnpm dev  # terminal 2, port 8080
 - Steven Yu (TPM)
 
 ### 2024-25
+
 - Lucy Bazezy (Designer)
 - Frank Dai (Developer)
 - Justina Gerald (Designer)
