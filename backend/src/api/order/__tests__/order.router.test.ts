@@ -11,11 +11,6 @@ import {
 } from "../../../__tests__";
 
 jest.mock("../../../utils/email", () => ({}));
-// Analytics cache is out of scope here; keep it from touching memcached.
-jest.mock("../../fundraiser/fundraiser.services", () => ({
-  ...jest.requireActual("../../fundraiser/fundraiser.services"),
-  updateCacheForOrderPickup: jest.fn(),
-}));
 
 const adminId = "123e4567-e89b-12d3-a456-426614174000";
 const buyerId = "123e4567-e89b-12d3-a456-426614174001";

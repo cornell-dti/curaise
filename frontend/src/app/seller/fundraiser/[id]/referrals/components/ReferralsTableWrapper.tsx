@@ -8,11 +8,12 @@ import {
 } from "./ReferralsTableColumns";
 import { ReferralsExportButton } from "./ReferralsExportButton";
 import { useReferrals } from "./ReferralsProvider";
+import { IncludePendingSwitch } from "../../components/IncludePendingSwitch";
+import { useOrders } from "../../orders/components/OrdersProvider";
 import { computeReferralStats } from "@/lib/referral-stats";
-import { CompleteOrderSchema } from "common/schemas/order";
-import { z } from "zod";
 import { toast } from "sonner";
 import { mutationFetch } from "@/lib/fetcher";
+import { usePendingProgress } from "@/hooks/usePendingProgress";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -24,32 +25,30 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-type Order = z.infer<typeof CompleteOrderSchema>;
-
 interface ReferralsTableWrapperProps {
-	orders: Order[];
 	fundraiserName: string;
 }
 
 export function ReferralsTableWrapper({
-	orders,
 	fundraiserName,
 }: ReferralsTableWrapperProps) {
 	const { referrals, fundraiserId, refetch } = useReferrals();
+	const { orders } = useOrders();
+	const [includePending, setIncludePending] = useState(true);
+	const pendingProgress = usePendingProgress(includePending);
 	const [toRemove, setToRemove] = useState<ReferralWithQuantities | null>(
 		null,
 	);
 	const [isRemoving, setIsRemoving] = useState(false);
 
-	// Calculate order count and amount raised for each referral
 	const referralsWithQuantities: ReferralWithQuantities[] = useMemo(
 		() => computeReferralStats(referrals, orders),
 		[referrals, orders],
 	);
 
 	const columns = useMemo(
-		() => getReferralsColumns({ onRemove: setToRemove }),
-		[],
+		() => getReferralsColumns({ fundraiserId, onRemove: setToRemove }),
+		[fundraiserId],
 	);
 
 	const handleRemove = async () => {
@@ -79,11 +78,20 @@ export function ReferralsTableWrapper({
 			<ReferralsTable
 				columns={columns}
 				data={referralsWithQuantities}
+				includePending={includePending}
+				pendingProgress={pendingProgress}
 				toolbar={
-					<ReferralsExportButton
-						referrals={referralsWithQuantities}
-						fundraiserName={fundraiserName}
-					/>
+					<div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+						<IncludePendingSwitch
+							checked={includePending}
+							onCheckedChange={setIncludePending}
+						/>
+						<ReferralsExportButton
+							referrals={referralsWithQuantities}
+							fundraiserName={fundraiserName}
+							includePending={includePending}
+						/>
+					</div>
 				}
 			/>
 

@@ -5,7 +5,7 @@ import {
   DeleteAnnouncementRouteParams,
   PickupEventRouteParams,
   ApproveReferralRouteParams,
-  AnalyticsQueryParams,
+  ReferrerDetailRouteParams,
 } from "./fundraiser.types";
 import {
   CreateFundraiserBody,
@@ -30,13 +30,15 @@ import {
   deleteFundraiserItemHandler,
   createAnnouncementHandler,
   deleteAnnouncementHandler,
-  getFundraiserAnalyticsHandler,
   createPickupEventHandler,
   updatePickupEventHandler,
   deletePickupEventHandler,
   createReferralHandler,
   approveReferralHandler,
   deleteReferralHandler,
+  getReferrerOrdersHandler,
+  getReferrerOtherFundraisersHandler,
+  getOwnReferralCountHandler,
   getFundraiserItemsAvailabilityHandler,
 } from "./fundraiser.handlers";
 import { authenticate } from "../../middleware/authenticate";
@@ -157,10 +159,10 @@ fundraiserRouter.delete(
 );
 
 fundraiserRouter.get(
-  "/:id/analytics",
-  validate({ params: FundraiserRouteParams, query: AnalyticsQueryParams }),
+  "/:id/referrals/me",
+  validate({ params: FundraiserRouteParams }),
   authenticate,
-  asyncHandler(getFundraiserAnalyticsHandler)
+  asyncHandler(getOwnReferralCountHandler)
 );
 
 // Create a referral request
@@ -185,6 +187,22 @@ fundraiserRouter.delete(
   validate({ params: ApproveReferralRouteParams }),
   authenticate,
   asyncHandler(deleteReferralHandler)
+);
+
+// Referrer detail: orders for this fundraiser (admin only)
+fundraiserRouter.get(
+  "/:fundraiserId/referrals/:referrerId/orders",
+  validate({ params: ReferrerDetailRouteParams }),
+  authenticate,
+  asyncHandler(getReferrerOrdersHandler)
+);
+
+// Referrer detail: other org fundraisers (admin only)
+fundraiserRouter.get(
+  "/:fundraiserId/referrals/:referrerId/other-fundraisers",
+  validate({ params: ReferrerDetailRouteParams }),
+  authenticate,
+  asyncHandler(getReferrerOtherFundraisersHandler)
 );
 
 fundraiserRouter.use(handlePrismaErrors);

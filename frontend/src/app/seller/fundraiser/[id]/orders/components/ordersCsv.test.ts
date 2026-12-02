@@ -47,11 +47,30 @@ describe("buildOrdersCsv", () => {
 			"Payment Status",
 			"Pickup Status",
 			"Order Total",
+			"Referred By",
 		]);
 		expect(row).toContain('"Oct 7, 2026 2:05 PM"');
 		expect(row).toContain('"Ada Lovelace"');
 		expect(row).toContain('"0b0897d3-085d-5c1c-a6c2-d05c2eac6890"');
 		expect(row).toContain('"$11.00"');
 		expect(csv.split("\n")).toHaveLength(2);
+	});
+
+	it("puts the referrer's name in the last column, blank when there is none", () => {
+		const referred = {
+			...order,
+			referral: {
+				id: "5f0c2a54-5a3b-4a0e-9d55-2f6c1f3f8a10",
+				approved: true,
+				referrer: { name: "Grace Hopper", email: "gh456@cornell.edu" },
+			},
+		} as unknown as Order;
+
+		const [, referredRow, plainRow] = buildOrdersCsv([referred, order]).split(
+			"\n",
+		);
+
+		expect(referredRow?.endsWith(',"Grace Hopper"')).toBe(true);
+		expect(plainRow?.endsWith(',""')).toBe(true);
 	});
 });
