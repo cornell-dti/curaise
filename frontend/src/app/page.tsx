@@ -15,7 +15,7 @@ export default async function LoginPage() {
 
   // If logged in, redirect to buyer page
   if (session) {
-    redirect("/buyer/");
+    redirect("/buyer/browse");
   }
 
   return (

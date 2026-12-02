@@ -10,7 +10,7 @@ async function autoGoogleLoginAction(formData: FormData) {
 export function AutoGoogleLogin({ next }: { next?: string }) {
   return (
     <form id="auto-google-login-form" action={autoGoogleLoginAction}>
-      <input type="hidden" name="next" value={next ?? "/buyer"} />
+      <input type="hidden" name="next" value={next ?? "/buyer/browse"} />
       <p className="text-center text-sm text-muted-foreground">
         Redirecting you to Google to sign in...
       </p>
