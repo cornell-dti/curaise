@@ -200,12 +200,14 @@ describe("Referrer handlers", () => {
           fundraiserName: "Cookies",
           referrerId,
           orderCount: 2,
+          pendingOrderCount: 1,
         },
         {
           fundraiserId: otherFundraiserId,
           fundraiserName: "Bake sale",
           referrerId,
           orderCount: 0,
+          pendingOrderCount: 1,
         },
       ]);
 
@@ -222,6 +224,7 @@ describe("Referrer handlers", () => {
             fundraiserId: otherFundraiserId,
             fundraiserName: "Bake sale",
             orderCount: 0,
+            pendingOrderCount: 1,
           },
         ],
       });

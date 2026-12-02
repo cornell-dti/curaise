@@ -6,6 +6,7 @@ import Decimal from "decimal.js";
 import {
   ReferrerOrdersResponseSchema,
   ReferrerOtherFundraisersResponseSchema,
+  isConfirmedOrder,
 } from "common";
 import { serverFetch } from "@/lib/fetcher";
 import { getOrderBuyer } from "@/lib/order-buyer";
@@ -20,6 +21,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ArrowLeft } from "lucide-react";
+import { PENDING_STRIPES, Swatch } from "../../components/StatusLegend";
 
 function PaymentStatusPill({
   paymentStatus,
@@ -48,6 +50,25 @@ function PaymentStatusPill({
     <div className="flex justify-center">
       <Badge className="flex justify-center items-center min-w-[90px] bg-[#FBE6E6] text-[#E1080B] rounded-full px-3 py-1 hover:bg-[#f5c6c6] hover:text-[#b30607] font-[700] text-md">
         Not Received
+      </Badge>
+    </div>
+  );
+}
+
+function PickupStatusPill({ pickedUp }: { pickedUp: boolean }) {
+  if (pickedUp) {
+    return (
+      <div className="flex justify-center">
+        <Badge className="flex justify-center items-center min-w-[110px] bg-[#DCE8FB] text-[#1D5FAD] rounded-full px-3 py-1 hover:bg-[#c2daf7] hover:text-[#174a87] font-[700] text-md">
+          Picked Up
+        </Badge>
+      </div>
+    );
+  }
+  return (
+    <div className="flex justify-center">
+      <Badge className="flex justify-center items-center min-w-[110px] bg-[#FFEEC2] text-[#FEA839] rounded-full px-3 py-1 hover:bg-[#fddc9e] hover:text-[#d97a2b] font-[700] text-md">
+        Not Picked Up
       </Badge>
     </div>
   );
@@ -102,6 +123,8 @@ export default async function ReferrerDetailPage({
 
   const { referrer, orders } = referrerOrders;
   const netId = referrer.email.split("@")[0];
+  const confirmedCount = orders.filter(isConfirmedOrder).length;
+  const pendingCount = orders.length - confirmedCount;
 
   return (
     <main className="container mx-auto max-w-5xl px-4 py-8 space-y-8">
@@ -120,9 +143,29 @@ export default async function ReferrerDetailPage({
       </div>
 
       <section className="space-y-4">
-        <h2 className="text-lg font-medium">
-          Referred orders ({orders.length})
-        </h2>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <h2 className="text-lg font-medium">Referred orders</h2>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-foreground">
+                {confirmedCount}
+              </span>
+              Confirmed
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-foreground">
+                {pendingCount}
+              </span>
+              Pending
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="font-semibold text-foreground">
+                {orders.length}
+              </span>
+              Total
+            </span>
+          </div>
+        </div>
         <div className="rounded-md border">
           <Table>
             <TableHeader>
@@ -135,14 +178,19 @@ export default async function ReferrerDetailPage({
                     Payment Status
                   </div>
                 </TableHead>
+                <TableHead>
+                  <div className="flex items-center justify-center w-full px-2">
+                    Pickup Status
+                  </div>
+                </TableHead>
                 <TableHead>Order</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {orders.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="h-24 text-center">
-                    No counted referred orders yet.
+                  <TableCell colSpan={6} className="h-24 text-center">
+                    No referred orders yet.
                   </TableCell>
                 </TableRow>
               ) : (
@@ -177,6 +225,9 @@ export default async function ReferrerDetailPage({
                         <PaymentStatusPill paymentStatus={order.paymentStatus} />
                       </TableCell>
                       <TableCell>
+                        <PickupStatusPill pickedUp={order.pickedUp} />
+                      </TableCell>
+                      <TableCell>
                         <Link
                           href={`/seller/order/${order.id}`}
                           className="text-sm font-medium underline underline-offset-4"
@@ -200,14 +251,16 @@ export default async function ReferrerDetailPage({
             <TableHeader>
               <TableRow>
                 <TableHead>Fundraiser</TableHead>
-                <TableHead>Orders</TableHead>
+                <TableHead>Confirmed</TableHead>
+                <TableHead>Pending</TableHead>
+                <TableHead>Total</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
             <TableBody>
               {otherFundraisers.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={3} className="h-24 text-center">
+                  <TableCell colSpan={5} className="h-24 text-center">
                     No other fundraisers in this organization.
                   </TableCell>
                 </TableRow>
@@ -216,6 +269,10 @@ export default async function ReferrerDetailPage({
                   <TableRow key={row.fundraiserId}>
                     <TableCell>{row.fundraiserName}</TableCell>
                     <TableCell>{row.orderCount}</TableCell>
+                    <TableCell>{row.pendingOrderCount}</TableCell>
+                    <TableCell>
+                      {row.orderCount + row.pendingOrderCount}
+                    </TableCell>
                     <TableCell>
                       <Link
                         href={`/seller/fundraiser/${row.fundraiserId}/referrals/${referrerId}`}

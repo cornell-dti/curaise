@@ -143,6 +143,7 @@ export const ReferrerOtherFundraiserSchema = z.object({
   fundraiserId: z.string().uuid(),
   fundraiserName: z.string(),
   orderCount: z.number().int().nonnegative(),
+  pendingOrderCount: z.number().int().nonnegative(),
 });
 
 export const ReferrerOtherFundraisersResponseSchema = z.array(

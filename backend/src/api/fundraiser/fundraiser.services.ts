@@ -598,7 +598,6 @@ export const getReferrerOrdersForFundraiser = async (
     where: {
       fundraiserId,
       referralId: referral.id,
-      ...PAID_OR_PICKED_UP,
     },
     include: fundraiserOrderInclude,
     orderBy: {
@@ -615,7 +614,7 @@ export const getReferrerOrdersForFundraiser = async (
 
 /**
  * Per-fundraiser order counts for referrers in an organization.
- * Counts only CONFIRMED or picked-up orders (same rule as the seller referrals table).
+ * orderCount is CONFIRMED or picked-up orders (same rule as the seller referrals table); pendingOrderCount is the rest.
  * Optional referrerId scopes to one user; omit for org-wide aggregation (e.g. leaderboard).
  */
 export const getReferrerOrderCountsForOrganization = async (
@@ -643,24 +642,39 @@ export const getReferrerOrderCountsForOrganization = async (
     return [];
   }
 
-  const counts = await prisma.order.groupBy({
-    by: ["referralId"],
-    where: {
-      referralId: { in: referrals.map((r) => r.id) },
-      ...PAID_OR_PICKED_UP,
-    },
-    _count: { _all: true },
-  });
+  const referralIds = referrals.map((r) => r.id);
+  const [confirmedCounts, pendingCounts] = await Promise.all([
+    prisma.order.groupBy({
+      by: ["referralId"],
+      where: {
+        referralId: { in: referralIds },
+        ...PAID_OR_PICKED_UP,
+      },
+      _count: { _all: true },
+    }),
+    prisma.order.groupBy({
+      by: ["referralId"],
+      where: {
+        referralId: { in: referralIds },
+        NOT: PAID_OR_PICKED_UP,
+      },
+      _count: { _all: true },
+    }),
+  ]);
 
-  const countByReferralId = new Map(
-    counts.map((c) => [c.referralId, c._count._all])
+  const confirmedByReferralId = new Map(
+    confirmedCounts.map((c) => [c.referralId, c._count._all])
+  );
+  const pendingByReferralId = new Map(
+    pendingCounts.map((c) => [c.referralId, c._count._all])
   );
 
   return referrals.map((referral) => ({
     fundraiserId: referral.fundraiser.id,
     fundraiserName: referral.fundraiser.name,
     referrerId: referral.referrerId,
-    orderCount: countByReferralId.get(referral.id) ?? 0,
+    orderCount: confirmedByReferralId.get(referral.id) ?? 0,
+    pendingOrderCount: pendingByReferralId.get(referral.id) ?? 0,
   }));
 };
 

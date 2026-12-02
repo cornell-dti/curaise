@@ -26,7 +26,7 @@ describe("Referrer services", () => {
       expect(prismaMock.order.findMany).not.toHaveBeenCalled();
     });
 
-    it("loads only confirmed or picked-up orders for that referral", async () => {
+    it("loads every order for that referral, pending ones included", async () => {
       prismaMock.referral.findUnique.mockResolvedValue({
         id: referralId,
         referrer: { id: referrerId, name: "Ada", email: "ada@cornell.edu" },
@@ -41,7 +41,6 @@ describe("Referrer services", () => {
           where: {
             fundraiserId,
             referralId,
-            ...PAID_OR_PICKED_UP,
           },
           orderBy: { createdAt: "desc" },
         })
@@ -62,7 +61,7 @@ describe("Referrer services", () => {
       expect(prismaMock.order.groupBy).not.toHaveBeenCalled();
     });
 
-    it("counts confirmed or picked-up orders and keeps fundraisers with zero", async () => {
+    it("counts confirmed and pending orders and keeps fundraisers with zero", async () => {
       prismaMock.referral.findMany.mockResolvedValue([
         {
           id: referralId,
@@ -75,9 +74,12 @@ describe("Referrer services", () => {
           fundraiser: { id: otherFundraiserId, name: "Bake sale" },
         },
       ] as any);
-      (prismaMock.order.groupBy as unknown as jest.Mock).mockResolvedValue([
-        { referralId, _count: { _all: 2 } },
-      ]);
+      (prismaMock.order.groupBy as unknown as jest.Mock)
+        .mockResolvedValueOnce([{ referralId, _count: { _all: 2 } }])
+        .mockResolvedValueOnce([
+          { referralId, _count: { _all: 1 } },
+          { referralId: otherReferralId, _count: { _all: 1 } },
+        ]);
 
       const result = await getReferrerOrderCountsForOrganization(
         organizationId,
@@ -92,11 +94,21 @@ describe("Referrer services", () => {
           },
         })
       );
-      expect(prismaMock.order.groupBy).toHaveBeenCalledWith(
+      expect(prismaMock.order.groupBy).toHaveBeenNthCalledWith(
+        1,
         expect.objectContaining({
           where: {
             referralId: { in: [referralId, otherReferralId] },
             ...PAID_OR_PICKED_UP,
+          },
+        })
+      );
+      expect(prismaMock.order.groupBy).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          where: {
+            referralId: { in: [referralId, otherReferralId] },
+            NOT: PAID_OR_PICKED_UP,
           },
         })
       );
@@ -106,12 +118,14 @@ describe("Referrer services", () => {
           fundraiserName: "Cookies",
           referrerId,
           orderCount: 2,
+          pendingOrderCount: 1,
         },
         {
           fundraiserId: otherFundraiserId,
           fundraiserName: "Bake sale",
           referrerId,
           orderCount: 0,
+          pendingOrderCount: 1,
         },
       ]);
     });
