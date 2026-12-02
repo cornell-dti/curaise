@@ -112,7 +112,7 @@ export default function Navbar() {
 					}`}>
 					{/* Logo - Desktop */}
 					<div className="hidden md:flex items-center flex-shrink-0 min-[1440px]:flex-1">
-						<Link href={isBuyer ? "/buyer" : "/seller"}>
+						<Link href="/">
 							<Image
 								src="/images/curaise-logo.svg"
 								alt="CURaise"
@@ -126,7 +126,7 @@ export default function Navbar() {
 					{/* Logo - Mobile (centered) - Hidden on browse page and fundraiser pages */}
 					{!pathname.includes("/buyer/browse") && !isFundraiserPage && (
 						<div className="md:hidden flex items-center justify-center w-full">
-							<Link href={isBuyer ? "/buyer" : "/seller"}>
+							<Link href="/">
 								<Image
 									src="/images/curaise-logo.svg"
 									alt="CURaise"
