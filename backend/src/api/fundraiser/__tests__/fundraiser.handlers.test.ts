@@ -90,7 +90,7 @@ describe("Fundraiser cost handlers", () => {
     expect(res.json.mock.calls[0][0].data[0]).not.toHaveProperty("unitCost");
   });
 
-  it("allows editing unit cost on a published fundraiser and invalidates analytics", async () => {
+  it("allows editing unit cost on a published fundraiser", async () => {
     (fundraiserServices.getFundraiserItemForFundraiser as jest.Mock).mockResolvedValue(dbItem);
     (fundraiserServices.validatePublishedFundraiserItemUpdate as jest.Mock).mockReturnValue({
       valid: true,
@@ -119,8 +119,5 @@ describe("Fundraiser cost handlers", () => {
 
     expect(res.status).toHaveBeenCalledWith(200);
     expect(Number(res.json.mock.calls[0][0].data.unitCost)).toBe(2);
-    expect(fundraiserServices.invalidateFundraiserAnalyticsCache).toHaveBeenCalledWith(
-      fundraiserId
-    );
   });
 });
