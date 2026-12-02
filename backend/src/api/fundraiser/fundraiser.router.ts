@@ -5,6 +5,7 @@ import {
   DeleteAnnouncementRouteParams,
   PickupEventRouteParams,
   ApproveReferralRouteParams,
+  ReferrerDetailRouteParams,
 } from "./fundraiser.types";
 import {
   CreateFundraiserBody,
@@ -35,6 +36,8 @@ import {
   createReferralHandler,
   approveReferralHandler,
   deleteReferralHandler,
+  getReferrerOrdersHandler,
+  getReferrerOtherFundraisersHandler,
   getOwnReferralCountHandler,
   getFundraiserItemsAvailabilityHandler,
 } from "./fundraiser.handlers";
@@ -184,6 +187,22 @@ fundraiserRouter.delete(
   validate({ params: ApproveReferralRouteParams }),
   authenticate,
   asyncHandler(deleteReferralHandler)
+);
+
+// Referrer detail: orders for this fundraiser (admin only)
+fundraiserRouter.get(
+  "/:fundraiserId/referrals/:referrerId/orders",
+  validate({ params: ReferrerDetailRouteParams }),
+  authenticate,
+  asyncHandler(getReferrerOrdersHandler)
+);
+
+// Referrer detail: other org fundraisers (admin only)
+fundraiserRouter.get(
+  "/:fundraiserId/referrals/:referrerId/other-fundraisers",
+  validate({ params: ReferrerDetailRouteParams }),
+  authenticate,
+  asyncHandler(getReferrerOtherFundraisersHandler)
 );
 
 fundraiserRouter.use(handlePrismaErrors);

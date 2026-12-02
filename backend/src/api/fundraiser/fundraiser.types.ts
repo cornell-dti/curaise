@@ -34,3 +34,11 @@ export const ApproveReferralRouteParams = z.object({
 export type ApproveReferralRouteParams = z.infer<
   typeof ApproveReferralRouteParams
 >;
+
+export const ReferrerDetailRouteParams = z.object({
+  fundraiserId: z.string().uuid(),
+  referrerId: z.string().uuid(),
+});
+export type ReferrerDetailRouteParams = z.infer<
+  typeof ReferrerDetailRouteParams
+>;

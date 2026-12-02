@@ -30,6 +30,11 @@ export const CompleteOrderSchema = BasicOrderSchema.extend({
   ),
 });
 
+export const ReferrerOrdersResponseSchema = z.object({
+  referrer: UserSchema,
+  orders: CompleteOrderSchema.array(),
+});
+
 type CompleteOrder = z.infer<typeof CompleteOrderSchema>;
 
 export type ReferralOrder = Pick<CompleteOrder, "paymentStatus" | "pickedUp"> & {
