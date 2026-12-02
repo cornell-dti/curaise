@@ -54,6 +54,8 @@ export function EditFundraiserModal({
     organizationId: fundraiser.organization.id,
     venmoEmail: fundraiser.venmoEmail ?? undefined,
     venmoUsername: fundraiser.venmoUsername ?? undefined,
+    zelleRecipient: fundraiser.zelleRecipient ?? undefined,
+    zelleQrUrl: fundraiser.zelleQrUrl ?? undefined,
     pickupEvents: fundraiser.pickupEvents ?? [],
   });
   const [fundraiserItems, setFundraiserItems] = useState<
@@ -293,7 +295,7 @@ export function EditFundraiserModal({
               "Basic Information",
               "Schedule Times",
               "Add Items",
-              "Venmo Information",
+              "Payment Information",
               "Review Fundraiser",
             ]}
             currentStep={currentStep}

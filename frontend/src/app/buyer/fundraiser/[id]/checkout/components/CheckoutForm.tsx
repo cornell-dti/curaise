@@ -91,7 +91,7 @@ function PayAtPickupNote({ method }: { method: PaymentMethod }) {
       />
       <p className="text-sm leading-5 text-[#78350f]">
         {method === "ZELLE"
-          ? "We highly suggest paying with Venmo."
+          ? "You'll see where to send your Zelle payment after placing your order. We highly suggest paying with Venmo."
           : "You'll pay with cash in person at pickup."}{" "}
         Only Venmo payments are verified automatically, so unverified orders
         aren&apos;t guaranteed to be held if the fundraiser sells out.
@@ -131,6 +131,10 @@ export function CheckoutForm({
     initialReferralId,
   );
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("VENMO");
+  // Zelle is only offered when the seller has said where to send it
+  const availablePaymentMethods = paymentMethods.filter(
+    (method) => method !== "ZELLE" || !!fundraiser.zelleRecipient,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isReferralSheetOpen, setIsReferralSheetOpen] = useState(false);
   const [referralSearch, setReferralSearch] = useState("");
@@ -450,7 +454,7 @@ export function CheckoutForm({
                 </div>
               </SelectTrigger>
               <SelectContent>
-                {paymentMethods.map((method) => (
+                {availablePaymentMethods.map((method) => (
                   <SelectItem key={method} value={method}>
                     <PaymentMethodOption method={method} />
                   </SelectItem>
@@ -794,7 +798,7 @@ export function CheckoutForm({
                         </div>
                       </SelectTrigger>
                       <SelectContent>
-                        {paymentMethods.map((method) => (
+                        {availablePaymentMethods.map((method) => (
                           <SelectItem key={method} value={method}>
                             <PaymentMethodOption method={method} />
                           </SelectItem>

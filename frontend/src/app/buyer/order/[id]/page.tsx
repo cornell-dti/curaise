@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/custom/CopyButton";
 import { GoogleCalendarButton } from "@/components/custom/GoogleCalendarButton";
 import { VenmoPayButton } from "@/components/custom/VenmoPayButton";
+import { ZellePaymentDetails } from "@/components/custom/ZellePaymentDetails";
 import { Separator } from "@/components/ui/separator";
 import { LocalDate } from "@/components/ui/LocalDate";
 import { ConfettiWrapper } from "@/components/custom/ConfettiWrapper";
@@ -132,9 +133,10 @@ export default async function OrderPage({
       return {
         borderColor: "border-blue-500",
         textColor: "text-blue-800 dark:text-blue-200",
-        title: "Order Received",
-        message:
-          "Your order has been received. Zelle payments aren't verified automatically, so your order isn't guaranteed to be held if the fundraiser sells out.",
+        title: fundraiser.zelleRecipient ? "Send Your Zelle Payment" : "Order Received",
+        message: fundraiser.zelleRecipient
+          ? "Your order has been received. Send your payment with Zelle using the details below. Your order isn't guaranteed to be held if the fundraiser sells out."
+          : "Your order has been received. Zelle payments aren't verified automatically, so your order isn't guaranteed to be held if the fundraiser sells out.",
       };
     }
 
@@ -219,6 +221,18 @@ export default async function OrderPage({
               {bannerStyle.message}
             </CardDescription>
           </CardHeader>
+          {/* Zelle orders: where to send the money until the seller confirms */}
+          {order.paymentMethod === "ZELLE" &&
+            order.paymentStatus !== "CONFIRMED" &&
+            fundraiser.zelleRecipient && (
+              <CardContent>
+                <ZellePaymentDetails
+                  recipient={fundraiser.zelleRecipient}
+                  amount={orderTotal}
+                  qrUrl={fundraiser.zelleQrUrl}
+                />
+              </CardContent>
+            )}
           {/* Show CardContent for PENDING VENMO orders with venmoUsername */}
           {order.paymentStatus === "PENDING" &&
             order.paymentMethod === "VENMO" &&

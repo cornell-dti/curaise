@@ -144,6 +144,8 @@ export const getOrder = async (orderId: string) => {
           imageUrls: true,
           buyingStartsAt: true,
           buyingEndsAt: true,
+          zelleRecipient: true,
+          zelleQrUrl: true,
           organization: {
             select: {
               id: true,
@@ -233,6 +235,8 @@ export const createOrder = async (
         },
         include: {
           buyer: true,
+          // Used to compute the total in the confirmation email
+          items: { select: { quantity: true, item: { select: { price: true } } } },
           fundraiser: {
             select: {
               id: true,
@@ -243,6 +247,7 @@ export const createOrder = async (
               imageUrls: true,
               buyingStartsAt: true,
               buyingEndsAt: true,
+              zelleRecipient: true,
               organization: {
                 select: {
                   id: true,

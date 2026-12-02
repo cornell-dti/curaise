@@ -17,6 +17,7 @@ import {
 	FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import UploadImageComponent from "@/components/custom/UploadImageComponent";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CreateFundraiserBody } from "common/schemas/fundraiser";
 import { useForm } from "react-hook-form";
@@ -25,7 +26,15 @@ import { z } from "zod";
 const VenmoFormSchema = CreateFundraiserBody.pick({
 	venmoUsername: true,
 	venmoEmail: true,
-}).refine(
+	zelleRecipient: true,
+	zelleQrUrl: true,
+})
+	.refine((data) => !data.zelleQrUrl || !!data.zelleRecipient, {
+		message:
+			"Add the phone number or email the QR code sends to, so buyers can also type it in",
+		path: ["zelleRecipient"],
+	})
+	.refine(
 	(data) => {
 		const hasVenmo = data.venmoUsername || data.venmoEmail;
 		const hasBoth = data.venmoUsername && data.venmoEmail;
@@ -56,15 +65,17 @@ export function FundraiserVenmoInfoForm({
 		defaultValues: {
 			venmoUsername: defaultValues.venmoUsername,
 			venmoEmail: defaultValues.venmoEmail,
+			zelleRecipient: defaultValues.zelleRecipient ?? "",
+			zelleQrUrl: defaultValues.zelleQrUrl ?? "",
 		},
 	});
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle>Venmo Information</CardTitle>
+				<CardTitle>Payment Information</CardTitle>
 				<CardDescription>
 					Add the Venmo email and username of the organizer who the buyers will
-					be paying to.
+					be paying to. You can also accept Zelle.
 				</CardDescription>
 			</CardHeader>
 
@@ -117,6 +128,57 @@ export function FundraiserVenmoInfoForm({
 								</FormItem>
 							)}
 						/>
+						<div className="pt-4 mt-2 border-t space-y-2">
+							<h3 className="text-sm font-semibold">Zelle (optional)</h3>
+							<p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+								Zelle payments are not verified automatically, unlike Venmo. You
+								will need to confirm them manually from the order page.
+							</p>
+							<FormField
+								control={form.control}
+								name="zelleRecipient"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>Zelle Phone or Email</FormLabel>
+										<FormControl>
+											<Input
+												placeholder="Phone number or email registered with Zelle"
+												{...field}
+												value={field.value ?? ""}
+												onChange={(e) => field.onChange(e.target.value)}
+											/>
+										</FormControl>
+										<p className="text-xs text-muted-foreground">
+											An email or a 10-digit US phone number. Leave blank to
+											not offer Zelle at checkout.
+										</p>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+							<FormField
+								control={form.control}
+								name="zelleQrUrl"
+								render={({ field }) => (
+									<FormItem>
+										<FormLabel>Zelle QR Code (optional)</FormLabel>
+										<p className="text-xs text-muted-foreground">
+											Upload the QR code from your bank app&apos;s Zelle screen.
+											Buyers see it with their order, and you can show it full
+											screen while tabling.
+										</p>
+										<FormControl>
+											<UploadImageComponent
+												imageUrls={field.value ? [field.value] : []}
+												setImageUrls={(urls) => field.onChange(urls[0] ?? "")}
+												folder="zelle-qr"
+											/>
+										</FormControl>
+										<FormMessage />
+									</FormItem>
+								)}
+							/>
+						</div>
 					</CardContent>
 					<CardFooter className="flex justify-between">
 						<Button

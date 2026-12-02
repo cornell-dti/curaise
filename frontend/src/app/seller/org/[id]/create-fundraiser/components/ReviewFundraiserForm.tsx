@@ -10,6 +10,7 @@ import {
 import { LocalDate } from "@/components/ui/LocalDate";
 import { CreateFundraiserBody, CreateFundraiserItemBody } from "common";
 import { z } from "zod";
+import Image from "next/image";
 import { itemCategoryInfo } from "@/lib/item-categories";
 
 export function ReviewFundraiserForm({
@@ -89,6 +90,33 @@ export function ReviewFundraiserForm({
               >
                 {formData.venmoEmail || "Not provided"}
               </p>
+            </div>
+            <div className="md:col-span-2">
+              <p className="text-sm font-medium text-gray-500">
+                Zelle Phone or Email
+              </p>
+              <p
+                className={
+                  !formData.zelleRecipient ? "text-muted-foreground" : ""
+                }
+              >
+                {formData.zelleRecipient || "Not provided (Zelle not offered)"}
+              </p>
+              {formData.zelleQrUrl && (
+                <Image
+                  src={formData.zelleQrUrl}
+                  alt="Zelle QR code"
+                  width={128}
+                  height={128}
+                  className="mt-2 h-32 w-32 rounded border object-contain"
+                />
+              )}
+              {formData.zelleRecipient && (
+                <p className="mt-1 text-xs text-amber-800">
+                  Zelle payments are not verified automatically, unlike Venmo.
+                  You will need to confirm them manually from the order page.
+                </p>
+              )}
             </div>
           </div>
         </div>

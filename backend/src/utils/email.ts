@@ -540,8 +540,33 @@ export const sendPickupReminderEmail = async (order: Order): Promise<any> => {
 /**
  * Send order confirmation email to a buyer
  */
-export const sendOrderConfirmation = async (order: Order): Promise<any> => {
+export const sendOrderConfirmation = async (
+  order: Order,
+  payment: { zelleRecipient?: string | null; orderTotal?: string } = {},
+): Promise<any> => {
   const { buyer, fundraiser } = order;
+
+  // Zelle orders need to know where to send the money. Zelle is never
+  // verified automatically, so the seller confirms it by hand.
+  const zelleRecipient =
+    order.paymentMethod === "ZELLE" ? payment.zelleRecipient : null;
+  const zelleAmountText = payment.orderTotal
+    ? `$${payment.orderTotal}`
+    : "your order total";
+  const zelleText = zelleRecipient
+    ? `
+    How to pay with Zelle:
+    Send ${zelleAmountText} via Zelle to: ${zelleRecipient}
+    Zelle payments are not verified automatically. The seller will confirm your payment manually.
+`
+    : "";
+  const zelleHtml = zelleRecipient
+    ? `
+    <h2>How to Pay with Zelle</h2>
+    <p>Send <strong>${escapeHtml(zelleAmountText)}</strong> via Zelle to: <strong>${escapeHtml(zelleRecipient)}</strong></p>
+    <p>Zelle payments are not verified automatically. The seller will confirm your payment manually.</p>
+`
+    : "";
 
   const subject = `Order Confirmation - ${fundraiser.name}`;
 
@@ -607,7 +632,7 @@ export const sendOrderConfirmation = async (order: Order): Promise<any> => {
     Date: ${orderDateFormatted}
     Payment Method: ${paymentMethodText}
     Status: ${paymentStatusMessage}
-    
+    ${zelleText}
     Pickup Information:
     ${pickupEventsText}
     
@@ -622,7 +647,7 @@ export const sendOrderConfirmation = async (order: Order): Promise<any> => {
     <p><strong>Date:</strong> ${orderDateFormatted}</p>
     <p><strong>Payment Method:</strong> ${paymentMethodText}</p>
     <p><strong>Status:</strong> ${paymentStatusMessage}</p>
-
+    ${zelleHtml}
     <h2>Pickup Information</h2>
     ${pickupEventsHtml}
 
