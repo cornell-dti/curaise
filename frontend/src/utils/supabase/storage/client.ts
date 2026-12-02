@@ -1,5 +1,6 @@
 import imageCompression from "browser-image-compression";
 import { createClient } from "../client";
+import { storagePathFromUrl } from "@/lib/image-upload";
 
 /**
  * `uploadImage` is an asynchronous function that uploads an IMAGE file to a specified
@@ -121,4 +122,36 @@ export const deleteImage = async ({
     success: true,
     error: null,
   };
+};
+
+/**
+ * `deleteImagesByUrl` deletes images from Supabase storage given their public URLs.
+ *
+ * @remarks
+ * Only call this once nothing saved references the URLs any more (i.e. after the
+ * save that replaced or removed them has succeeded). It is best effort: a failure
+ * leaves an unused file behind, which is harmless, so errors are only logged.
+ * URLs that do not point into the bucket are skipped.
+ */
+export const deleteImagesByUrl = async ({
+  bucket,
+  urls,
+}: {
+  bucket: string;
+  urls: string[];
+}): Promise<void> => {
+  const paths = urls
+    .map((url) => storagePathFromUrl(url, bucket))
+    .filter((path): path is string => path !== null);
+  if (paths.length === 0) return;
+
+  try {
+    const supabase = createClient();
+    const { error } = await supabase.storage.from(bucket).remove(paths);
+    if (error) {
+      console.error("Error deleting images:", error.message);
+    }
+  } catch (error) {
+    console.error("Error deleting images:", error);
+  }
 };

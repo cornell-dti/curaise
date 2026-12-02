@@ -25,6 +25,8 @@ import {
 import { PendingItemChanges } from "./ItemDialog";
 import { PickupEventSchema } from "common";
 import { diffSavedItems } from "@/lib/item-changes";
+import { deleteImagesByUrl } from "@/utils/supabase/storage/client";
+import { removedImageUrls } from "@/lib/image-upload";
 
 export function EditFundraiserModal({
   token,
@@ -124,6 +126,13 @@ export function EditFundraiserModal({
       return;
     }
 
+    // The fundraiser now only references the images we just saved, so cover
+    // images the seller removed can be deleted from storage.
+    void deleteImagesByUrl({
+      bucket: "images",
+      urls: removedImageUrls(fundraiser.imageUrls ?? [], payload.imageUrls),
+    });
+
     // Submit all pending changes (batched concurrently)
     const errors: string[] = []; // Tracks all errors from failed API calls
 
@@ -190,8 +199,8 @@ export function EditFundraiserModal({
             { method: "DELETE", token },
           ),
         ),
-        ...updated.map((item) =>
-          mutationFetch(
+        ...updated.map(async (item) => {
+          await mutationFetch(
             `/fundraiser/${fundraiser.id}/items/${item.id}/update`,
             {
               token,
@@ -205,8 +214,15 @@ export function EditFundraiserModal({
                 category: item.category,
               },
             },
-          ),
-        ),
+          );
+          // Only reached when the update succeeded: the saved item no longer
+          // points at its old image, so remove that file from storage.
+          const before = currentFundraiserItems.find((i) => i.id === item.id);
+          await deleteImagesByUrl({
+            bucket: "images",
+            urls: removedImageUrls([before?.imageUrl], [item.imageUrl]),
+          });
+        }),
       ]);
       savedItemResults.forEach((result) => {
         if (result.status === "rejected") {

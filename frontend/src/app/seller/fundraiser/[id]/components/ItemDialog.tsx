@@ -35,6 +35,8 @@ import { itemCategories } from "@/lib/item-categories";
 import { Decimal } from "decimal.js";
 import { mutationFetch } from "@/lib/fetcher";
 import { useRouter } from "next/navigation";
+import { deleteImagesByUrl } from "@/utils/supabase/storage/client";
+import { removedImageUrls } from "@/lib/image-upload";
 
 // Type for tracking pending new items
 export type PendingItemChanges = {
@@ -200,6 +202,13 @@ export function ItemDialog(
 					);
 					return;
 				}
+
+				// The save went through, so the saved item no longer points at the
+				// old image and it is safe to remove it from storage.
+				void deleteImagesByUrl({
+					bucket: "images",
+					urls: removedImageUrls([editingItem.imageUrl], [item.imageUrl]),
+				});
 			}
 
 			// Update item in local state
