@@ -7,6 +7,7 @@ import {
 import { DonutRing } from "./DonutRing";
 import { FitText } from "./FitText";
 import { formatMoney, formatShortAmount } from "./insights";
+import { cn } from "@/lib/utils";
 
 interface ProfitGoalChartProps {
 	confirmedProfit: number;
@@ -30,15 +31,14 @@ export function ProfitGoalChart({
 	const hasGoal = goalAmount > 0;
 	const totalProfit = confirmedProfit + pendingProfit;
 	const profit = confirmedProfit + pendingProfit * pendingProgress;
-	const confirmedPercent = hasGoal
-		? Math.min((confirmedProfit / goalAmount) * 100, 100)
-		: 0;
-	const pendingPercent = hasGoal
-		? Math.min(
-				((pendingProfit * pendingProgress) / goalAmount) * 100,
-				100 - confirmedPercent
-		  )
-		: 0;
+	// Profit from entered costs can be negative; the ring only fills for gains
+	const percentOfGoal = (amount: number) =>
+		hasGoal ? Math.min(Math.max((amount / goalAmount) * 100, 0), 100) : 0;
+	const confirmedPercent = percentOfGoal(confirmedProfit);
+	const pendingPercent = Math.max(
+		0,
+		percentOfGoal(profit) - confirmedPercent
+	);
 	const remaining = Math.max(0, goalAmount - profit);
 	const settledRemaining = Math.max(
 		0,
@@ -82,7 +82,10 @@ export function ProfitGoalChart({
 				]}>
 				<FitText
 					align="center"
-					className="text-2xl font-semibold tabular-nums">
+					className={cn(
+						"text-2xl font-semibold tabular-nums",
+						profit < 0 && "text-red-600"
+					)}>
 					{formatMoney(profit)}
 					{showGoalInline && (
 						<span className="text-sm font-normal text-muted-foreground">
@@ -98,7 +101,13 @@ export function ProfitGoalChart({
 				<div className="flex items-center gap-2">
 					<Swatch className="bg-green-700" />
 					<span className="flex-1 text-muted-foreground">Confirmed</span>
-					<span className="font-semibold">{formatMoney(confirmedProfit)}</span>
+					<span
+						className={cn(
+							"font-semibold",
+							confirmedProfit < 0 && "text-red-600"
+						)}>
+						{formatMoney(confirmedProfit)}
+					</span>
 				</div>
 				<FoldY progress={pendingProgress}>
 					<div className="flex items-center gap-2 pt-2">

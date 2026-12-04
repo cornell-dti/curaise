@@ -29,6 +29,7 @@ const BasicInformationSchema = CreateFundraiserBody.pick({
   description: true,
   imageUrls: true,
   goalAmount: true,
+  expenses: true,
 });
 
 export function FundraiserBasicInfoForm({
@@ -125,7 +126,7 @@ export function FundraiserBasicInfoForm({
                 <FormItem>
                   <FormLabel className="flex items-center">
                     Goal Amount (Optional){" "}
-                    <InfoTooltip content="The amount of total profit you want to raise (INCLUDING expenses)." />
+                    <InfoTooltip content="The profit you want to raise, after costs. Profit is calculated from the expenses and item costs you enter." />
                   </FormLabel>
                   <FormControl>
                     <Input
@@ -145,6 +146,35 @@ export function FundraiserBasicInfoForm({
                 </FormItem>
               )}
             />
+
+            <FormField
+              control={form.control}
+              name="expenses"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="flex items-center">
+                    Expenses (Optional){" "}
+                    <InfoTooltip content="Costs not already counted in an item's cost per unit, such as booth fees or supplies. Never shown to buyers. If you leave both blank, analytics shows revenue only." />
+                  </FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min={0}
+                      placeholder="0.00"
+                      value={field.value != null ? field.value.toString() : ""}
+                      onChange={(e) => {
+                        // Treat unparseable input (NaN) as blank so it is never saved as a cost
+                        const parsed = parseFloat(e.target.value);
+                        field.onChange(Number.isNaN(parsed) ? null : parsed);
+                      }}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
           </CardContent>
           <CardFooter className="flex justify-end gap-2">
             <Button

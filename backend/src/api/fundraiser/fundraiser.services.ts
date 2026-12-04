@@ -152,6 +152,7 @@ export const createFundraiser = async (
       venmoUsername: fundraiserBody.venmoUsername,
       venmoEmail: fundraiserBody.venmoEmail,
       goalAmount: fundraiserBody.goalAmount,
+      expenses: fundraiserBody.expenses ?? null,
       imageUrls: fundraiserBody.imageUrls,
       buyingStartsAt: fundraiserBody.buyingStartsAt,
       buyingEndsAt: fundraiserBody.buyingEndsAt,
@@ -209,6 +210,8 @@ export const updateFundraiser = async (
       venmoUsername: fundraiserBody.venmoUsername ?? null,
       venmoEmail: fundraiserBody.venmoEmail ?? null,
       goalAmount: fundraiserBody.goalAmount ?? null,
+      // undefined leaves expenses unchanged, null clears them
+      expenses: fundraiserBody.expenses,
       imageUrls: fundraiserBody.imageUrls,
       buyingStartsAt: fundraiserBody.buyingStartsAt,
       buyingEndsAt: fundraiserBody.buyingEndsAt,
@@ -286,6 +289,7 @@ export const createFundraiserItem = async (
       price: itemBody.price,
       imageUrl: itemBody.imageUrl,
       limit: itemBody.limit ?? null,
+      unitCost: itemBody.unitCost ?? null,
       category: itemBody.category,
       fundraiser: {
         connect: {
@@ -333,6 +337,8 @@ export const updateFundraiserItem = async (
       imageUrl: itemBody.imageUrl ?? null,
       offsale: itemBody.offsale,
       limit: itemBody.limit !== undefined ? itemBody.limit : undefined,
+      // undefined leaves unit cost unchanged, null clears it
+      unitCost: itemBody.unitCost,
       category: itemBody.category,
     },
   });
@@ -489,6 +495,21 @@ export const deleteReferral = async (referralId: string) => {
   });
 
   return referral;
+};
+
+export const getFundraiserCosts = async (fundraiserId: string) => {
+  const fundraiser = await prisma.fundraiser.findUnique({
+    where: { id: fundraiserId },
+    select: {
+      expenses: true,
+      items: {
+        select: { id: true, unitCost: true },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+
+  return fundraiser;
 };
 
 export const getReferralWithOrders = async (referralKey: {

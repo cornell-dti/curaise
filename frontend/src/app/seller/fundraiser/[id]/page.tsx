@@ -4,6 +4,7 @@ import {
   CompleteFundraiserSchema,
   CompleteOrderSchema,
   CompleteItemSchema,
+  FundraiserCostsSchema,
 } from "common";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
@@ -43,7 +44,7 @@ export default async function FundraiserAnalyticsPage({
   }
 
   // Fetch data in parallel
-  const [fundraiser, orders, items] = await Promise.all([
+  const [fundraiser, orders, items, costs] = await Promise.all([
     serverFetch(`/fundraiser/${fundraiserId}`, {
       token: session.access_token,
       schema: CompleteFundraiserSchema,
@@ -56,7 +57,20 @@ export default async function FundraiserAnalyticsPage({
       token: session.access_token,
       schema: CompleteItemSchema.array(),
     }),
+    // Seller-only costs come from an admin-only endpoint so buyers never see them
+    serverFetch(`/fundraiser/${fundraiserId}/costs`, {
+      token: session.access_token,
+      schema: FundraiserCostsSchema,
+    }),
   ]);
+
+  const unitCostById = new Map(
+    costs.items.map((item) => [item.id, item.unitCost]),
+  );
+  const sellerItems = items.map((item) => ({
+    ...item,
+    unitCost: unitCostById.get(item.id) ?? null,
+  }));
 
   return (
     <ReferralsProvider
@@ -84,7 +98,8 @@ export default async function FundraiserAnalyticsPage({
           <FundraiserHeader
             token={session.access_token}
             fundraiser={fundraiser}
-            fundraiserItems={items}
+            fundraiserItems={sellerItems}
+            fundraiserExpenses={costs.expenses}
           />
         </div>
 
@@ -92,6 +107,13 @@ export default async function FundraiserAnalyticsPage({
         <RealtimeAnalyticsWrapper
           goalAmount={Number(fundraiser.goalAmount)}
           items={items}
+          costs={{
+            expenses: costs.expenses == null ? null : Number(costs.expenses),
+            items: costs.items.map((item) => ({
+              id: item.id,
+              unitCost: item.unitCost == null ? null : Number(item.unitCost),
+            })),
+          }}
         />
 
         {/* Orders Section */}

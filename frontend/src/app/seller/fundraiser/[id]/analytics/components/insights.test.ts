@@ -10,7 +10,6 @@ import {
 	getItemStats,
 	getOrderCounts,
 	getPendingArcLength,
-	getProfit,
 	getRevenue,
 	getShownUnits,
 	getStockAlert,
@@ -357,16 +356,6 @@ describe("getOrderCounts", () => {
 
 	it("is zero with no orders", () => {
 		expect(getOrderCounts([])).toEqual({ confirmed: 0, pending: 0 });
-	});
-});
-
-describe("getProfit", () => {
-	it("is a fifth of the revenue, rounded to the cent", () => {
-		expect(getProfit(0)).toBe(0);
-		expect(getProfit(100)).toBe(20);
-		expect(getProfit(36.7)).toBe(7.34);
-		expect(getProfit(0.02)).toBe(0);
-		expect(getProfit(1187455.5)).toBe(237491.1);
 	});
 });
 

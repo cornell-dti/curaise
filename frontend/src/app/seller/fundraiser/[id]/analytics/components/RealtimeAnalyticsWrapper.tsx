@@ -22,12 +22,12 @@ import {
   formatMoney,
   getItemStats,
   getOrderCounts,
-  getProfit,
   getRevenue,
   getUnitsOverLimit,
 } from "./insights";
 import { z } from "zod";
 import { CompleteItemSchema } from "common";
+import { getProfitBreakdown, type FundraiserCostInput } from "@/lib/profit";
 
 type Item = z.infer<typeof CompleteItemSchema>;
 
@@ -36,11 +36,13 @@ const formatOrderCount = (value: number) => formatCount(Math.round(value));
 interface RealtimeAnalyticsWrapperProps {
   goalAmount: number;
   items: Item[];
+  costs: FundraiserCostInput;
 }
 
 export function RealtimeAnalyticsWrapper({
   goalAmount,
   items,
+  costs,
 }: RealtimeAnalyticsWrapperProps) {
   const { orders } = useOrders();
   const [includePending, setIncludePending] = useState(true);
@@ -49,6 +51,10 @@ export function RealtimeAnalyticsWrapper({
   const itemStats = useMemo(() => getItemStats(items, orders), [items, orders]);
   const orderCounts = useMemo(() => getOrderCounts(orders), [orders]);
   const revenue = getRevenue(itemStats);
+  const profit = useMemo(
+    () => getProfitBreakdown(itemStats, costs),
+    [itemStats, costs]
+  );
   const hasLimit = itemStats.some((stat) => stat.limit !== null);
   const isOverLimitAt = (progress: number) =>
     itemStats.some((stat) => getUnitsOverLimit(stat, progress) > 0);
@@ -119,19 +125,30 @@ export function RealtimeAnalyticsWrapper({
             title="Profit Goal"
             info={
               <InfoTooltip
-                content="Profit is estimated using a 20% profit margin."
+                content="Profit = revenue from confirmed or picked-up orders, minus each item's cost per unit, minus fundraiser expenses. Pending adds what unpaid orders would bring in after their item costs. Uses your current costs, so editing a cost updates past orders too."
                 size={18}
               />
             }
             className="flex-[4_1_240px] gap-4"
           >
-            <ProfitGoalChart
-              confirmedProfit={getProfit(revenue.confirmed)}
-              pendingProfit={getProfit(revenue.pending)}
-              goalAmount={goalAmount}
-              includePending={includePending}
-              pendingProgress={pendingProgress}
-            />
+            {profit === null ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-center">
+                <p className="font-semibold">Add costs to see profit</p>
+                <p className="text-sm text-muted-foreground">
+                  Click Edit and enter your fundraiser&apos;s expenses, or a
+                  cost per unit for every item. Until then, only revenue is
+                  shown.
+                </p>
+              </div>
+            ) : (
+              <ProfitGoalChart
+                confirmedProfit={profit.confirmed}
+                pendingProfit={profit.pending}
+                goalAmount={goalAmount}
+                includePending={includePending}
+                pendingProgress={pendingProgress}
+              />
+            )}
           </InsightCard>
         </div>
 

@@ -40,6 +40,7 @@ import {
   getReferrerOtherFundraisersHandler,
   getOwnReferralCountHandler,
   getFundraiserItemsAvailabilityHandler,
+  getFundraiserCostsHandler,
 } from "./fundraiser.handlers";
 import { authenticate } from "../../middleware/authenticate";
 import {
@@ -163,6 +164,14 @@ fundraiserRouter.get(
   validate({ params: FundraiserRouteParams }),
   authenticate,
   asyncHandler(getOwnReferralCountHandler)
+);
+
+// Seller-only cost data (unit costs + expenses), admin only
+fundraiserRouter.get(
+  "/:id/costs",
+  validate({ params: FundraiserRouteParams }),
+  authenticate,
+  asyncHandler(getFundraiserCostsHandler)
 );
 
 // Create a referral request
