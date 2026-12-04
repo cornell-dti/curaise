@@ -3,6 +3,7 @@ import { BasicOrganizationSchema } from "./organization";
 import { MoneySchema } from "./decimal";
 import { UserSchema } from "./user";
 import { ItemCategorySchema } from "./item";
+import { ZelleQrUrlInput, ZelleRecipientInput } from "./zelle";
 
 export const AnnouncementSchema = z.object({
   id: z.string().uuid(),
@@ -34,6 +35,8 @@ export const BasicFundraiserSchema = z.object({
   published: z.boolean(),
   venmoUsername: z.string().min(1).max(255).nullish(),
   venmoEmail: z.string().min(1).max(255).nullish(),
+  zelleRecipient: z.string().min(1).max(255).nullish(),
+  zelleQrUrl: z.string().url().nullish(),
   goalAmount: MoneySchema.nullish(),
   buyingStartsAt: z.coerce.date(),
   buyingEndsAt: z.coerce.date(),
@@ -83,6 +86,8 @@ export const CreateFundraiserBody = z.object({
       value ? (value.length === 0 ? undefined : value) : undefined
     )
     .pipe(z.string().email().optional()),
+  zelleRecipient: ZelleRecipientInput,
+  zelleQrUrl: ZelleQrUrlInput,
   imageUrls: z.array(z.string().url()),
   goalAmount: MoneySchema.optional(),
   buyingStartsAt: z.coerce.date(),
@@ -109,6 +114,8 @@ export const UpdateFundraiserBody = z.object({
       value ? (value.length === 0 ? undefined : value) : undefined
     )
     .pipe(z.string().email().optional()),
+  zelleRecipient: ZelleRecipientInput,
+  zelleQrUrl: ZelleQrUrlInput,
   goalAmount: MoneySchema.optional(),
   imageUrls: z.array(z.string().url()),
   buyingStartsAt: z.coerce.date(),

@@ -15,6 +15,7 @@ import Link from "next/link";
 import { ConfettiWrapper } from "@/components/custom/ConfettiWrapper";
 import Image from "next/image";
 import { serverFetch } from "@/lib/fetcher";
+import { ZellePaymentDetails } from "@/components/custom/ZellePaymentDetails";
 
 export default async function OrderSubmittedPage({
   params,
@@ -59,6 +60,11 @@ export default async function OrderSubmittedPage({
     )
     .toFixed(2);
 
+  const zelleRecipient =
+    order.paymentMethod === "ZELLE" && order.paymentStatus !== "CONFIRMED"
+      ? order.fundraiser.zelleRecipient
+      : null;
+
   return (
     <div className="container max-w-4xl px-4 md:px-6 mx-auto">
       <ConfettiWrapper />
@@ -77,10 +83,22 @@ export default async function OrderSubmittedPage({
                 <p className="text-[16px] md:text-[18px] leading-[24px] md:leading-[27px] text-muted-foreground">
                   {order.paymentMethod === "VENMO"
                     ? "Please pay as soon as possible so your order can be confirmed and held for you."
-                    : "Remember to bring your payment method to pickup."}
+                    : zelleRecipient
+                      ? "Please send your Zelle payment using the details below."
+                      : "Remember to bring your payment method to pickup."}
                 </p>
               </div>
             </div>
+
+            {zelleRecipient && (
+              <div className="w-full rounded-[8px] border border-[#dddddd] p-4">
+                <ZellePaymentDetails
+                  recipient={zelleRecipient}
+                  amount={orderTotal}
+                  qrUrl={order.fundraiser.zelleQrUrl}
+                />
+              </div>
+            )}
 
             {/* Order summary: desktop only */}
             <Card className="w-full bg-[#ffffff] border border-[#f6f6f6] shadow-none hidden md:block">

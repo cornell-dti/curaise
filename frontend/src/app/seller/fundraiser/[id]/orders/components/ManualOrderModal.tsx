@@ -17,6 +17,9 @@ import { toast } from "sonner";
 import { FundraiserItemCard } from "@/app/buyer/fundraiser/[id]/components/FundraiserItemCard";
 import { mutationFetch } from "@/lib/fetcher";
 import { useItemsAvailability } from "@/hooks/useItemsAvailability";
+import { PaymentMethodIcon } from "@/components/custom/PaymentMethodIcon";
+import { ZelleTablingDisplay } from "@/components/custom/ZellePaymentDetails";
+import { cn } from "@/lib/utils";
 import {
   formatCapacityIssueMessage,
   getCapacityIssues,
@@ -26,6 +29,9 @@ type Item = z.infer<typeof CompleteItemSchema>;
 
 interface ManualOrderModalProps {
   fundraiserId: string;
+  fundraiserName: string;
+  zelleRecipient?: string | null;
+  zelleQrUrl?: string | null;
   items: Item[];
   token: string;
   onOrderCreated: () => void;
@@ -38,6 +44,9 @@ interface ItemQuantity {
 
 export function ManualOrderModal({
   fundraiserId,
+  fundraiserName,
+  zelleRecipient,
+  zelleQrUrl,
   items,
   token,
   onOrderCreated,
@@ -47,6 +56,10 @@ export function ManualOrderModal({
   const [quantities, setQuantities] = useState<ItemQuantity>({});
   const [buyerName, setBuyerName] = useState("");
   const [buyerNetId, setBuyerNetId] = useState("");
+  // How the buyer at the table is paying. Zelle needs a recipient to show.
+  const [paymentMethod, setPaymentMethod] = useState<"OTHER" | "ZELLE">(
+    "OTHER",
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const {
     items: availabilityItems,
@@ -118,6 +131,7 @@ export function ManualOrderModal({
     setQuantities({});
     setBuyerName("");
     setBuyerNetId("");
+    setPaymentMethod("OTHER");
   };
 
   const handleSaveOrder = async () => {
@@ -162,7 +176,7 @@ export function ManualOrderModal({
         body: {
           fundraiserId,
           items: orderItems,
-          payment_method: "OTHER",
+          payment_method: paymentMethod,
           markAsPickedUp: true,
           buyerName: buyerName.trim(),
           buyerNetId: normalizedNetId,
@@ -266,6 +280,56 @@ export function ManualOrderModal({
                 );
               })}
             </div>
+          </div>
+
+          <div>
+            <h3 className="text-2xl font-semibold mb-4">Payment</h3>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ["OTHER", "Cash"],
+                  ["ZELLE", "Zelle"],
+                ] as const
+              )
+                .filter(([method]) => method !== "ZELLE" || !!zelleRecipient)
+                .map(([method, label]) => (
+                  <Button
+                    key={method}
+                    type="button"
+                    variant="outline"
+                    aria-pressed={paymentMethod === method}
+                    onClick={() => setPaymentMethod(method)}
+                    className={cn(
+                      "gap-2",
+                      paymentMethod === method &&
+                        "border-black ring-1 ring-black",
+                    )}
+                  >
+                    <PaymentMethodIcon method={method} />
+                    {label}
+                  </Button>
+                ))}
+            </div>
+            {!zelleRecipient && (
+              <p className="mt-2 text-sm text-[#5f5f5f]">
+                Add a Zelle phone or email in Edit &gt; Payment Information to
+                take Zelle here.
+              </p>
+            )}
+            {paymentMethod === "ZELLE" && zelleRecipient && (
+              <div className="mt-4 rounded-lg border p-6">
+                <ZelleTablingDisplay
+                  fundraiserName={fundraiserName}
+                  recipient={zelleRecipient}
+                  qrUrl={zelleQrUrl}
+                  amount={hasItems ? total.toFixed(2) : undefined}
+                />
+                <p className="mt-4 text-center text-sm text-[#5f5f5f]">
+                  Show this to the buyer. Zelle isn&apos;t verified
+                  automatically, so check your bank app before saving.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="border-t pt-4">

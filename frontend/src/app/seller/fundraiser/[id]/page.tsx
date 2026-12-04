@@ -98,6 +98,9 @@ export default async function FundraiserAnalyticsPage({
         <div className="mb-6">
           <OrdersSectionHeader
             fundraiserId={fundraiserId}
+            fundraiserName={fundraiser.name}
+            zelleRecipient={fundraiser.zelleRecipient}
+            zelleQrUrl={fundraiser.zelleQrUrl}
             items={items}
             token={session.access_token}
             isPast={fundraiser.pickupEvents.every((event) =>

@@ -51,6 +51,19 @@ const checkListData = [
     completed: false,
   },
   {
+    key: "zelleInfo",
+    name: "Add Zelle information (optional)",
+    description:
+      "Add a phone number or email so buyers can pay with Zelle. Zelle payments are not verified automatically, unlike Venmo. You will need to confirm them manually from the order page. Skip this to not offer Zelle.",
+    icon: (
+      <SendHorizontal className="stroke-[#265B34]" strokeWidth={2} size={30} />
+    ),
+    button: "Add Zelle Info",
+    step: 3,
+    completed: false,
+    optional: true,
+  },
+  {
     key: "pickupLocation",
     name: "Add pickup information details",
     description:
@@ -100,6 +113,8 @@ interface ListItem {
   button: string;
   completed: boolean;
   step: number;
+  // Optional items are shown but never block publishing
+  optional?: boolean;
 }
 
 const getChecklistStatus = (
@@ -120,6 +135,9 @@ const getChecklistStatus = (
       case "venmoInfo":
         completed =
           !!fundraiser.venmoUsername?.trim() || !!fundraiser.venmoEmail?.trim();
+        break;
+      case "zelleInfo":
+        completed = !!fundraiser.zelleRecipient?.trim();
         break;
       case "pickupLocation":
         completed = fundraiser.pickupEvents.length > 0;
@@ -153,17 +171,24 @@ export default function ListPage({
 }) {
   const checkListData = getChecklistStatus(fundraiser, fundraiserItems);
   const [selectedItem, setSelectedItem] = useState<ListItem | null>(
-    checkListData.find((item) => !item.completed) || null
+    checkListData.find((item) => !item.completed && !item.optional) || null
   );
   const [canPublish, setCanPublish] = useState(false);
 
   useEffect(() => {
-    const allCompleted = checkListData.every((item) => item.completed);
+    const allCompleted = checkListData.every(
+      (item) => item.completed || item.optional
+    );
     setCanPublish(allCompleted);
     if (allCompleted) {
       setSelectedItem((prev) => prev ?? checkListData[0]);
     }
   }, [checkListData]);
+
+  // An incomplete optional item the seller clicked on shows its own details
+  // instead of the publish prompt
+  const showPublish =
+    canPublish && !(selectedItem?.optional && !selectedItem.completed);
 
   return (
     <Card className="overflow-hidden">
@@ -222,20 +247,20 @@ export default function ListPage({
         <div className="p-6">
           {selectedItem ? (
             <div className="space-y-3">
-              {canPublish ? (
+              {showPublish ? (
                 <Upload className="stroke-[#265B34]" />
               ) : (
                 selectedItem.icon
               )}
               <h3 className="text-xl font-semibold text-foreground">
-                {canPublish ? "Ready to Publish?" : selectedItem.name}
+                {showPublish ? "Ready to Publish?" : selectedItem.name}
               </h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                {canPublish
+                {showPublish
                   ? "Press the button below if you are ready to publish. \n NOTE: you will NOT be able to edit most of the fields once you do so"
                   : selectedItem.description}
               </p>
-              {canPublish ? (
+              {showPublish ? (
                 <Button
                   onClick={publish}
                   className="bg-[#265B34] hover:bg-[#1f4a2b]"
@@ -244,13 +269,24 @@ export default function ListPage({
                   Publish Fundraiser
                 </Button>
               ) : (
-                <Button
-                  className="bg-[#265B34] hover:bg-[#1f4a2b]"
-                  onClick={() => onAction(selectedItem.step)}
-                >
-                  {selectedItem.button}
-                  <MoveRight />
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    className="bg-[#265B34] hover:bg-[#1f4a2b]"
+                    onClick={() => onAction(selectedItem.step)}
+                  >
+                    {selectedItem.button}
+                    <MoveRight />
+                  </Button>
+                  {canPublish && (
+                    <Button
+                      variant="outline"
+                      onClick={publish}
+                      disabled={isSubmitting}
+                    >
+                      Skip and Publish
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           ) : (

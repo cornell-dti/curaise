@@ -14,6 +14,7 @@ import {
 import { BasicOrderSchema, CompleteOrderSchema, CreateOrderBody } from "common";
 import { getFundraiser } from "../fundraiser/fundraiser.services";
 import { z } from "zod";
+import { Decimal } from "decimal.js";
 import {
   sendOrderConfirmation,
   sendPaymentReminderEmail,
@@ -90,6 +91,19 @@ export const createOrderHandler = async (
     return;
   }
 
+  // Buyers can only pick Zelle when the seller has said where to send it.
+  // Sellers entering a manual order may still record a Zelle payment.
+  if (
+    req.body.payment_method === "ZELLE" &&
+    !fundraiser.zelleRecipient &&
+    !isManualOrder
+  ) {
+    res
+      .status(400)
+      .json({ message: "This fundraiser does not accept Zelle payments" });
+    return;
+  }
+
   let order;
   try {
     order = await createOrder({
@@ -120,7 +134,14 @@ export const createOrderHandler = async (
   // TODO: ADD LOGIC TO SEND EMAIL WITH QR CODE
   // For now, just send email to buyer with order details without QR code
   try {
-    await sendOrderConfirmation(cleanedOrder);
+    const orderTotal = order.items.reduce(
+      (total, { quantity, item }) => total.plus(new Decimal(item.price.toString()).times(quantity)),
+      new Decimal(0),
+    );
+    await sendOrderConfirmation(cleanedOrder, {
+      zelleRecipient: order.fundraiser.zelleRecipient,
+      orderTotal: orderTotal.toFixed(2),
+    });
     console.log("Order confirmation email sent");
   } catch (error) {
     console.error("Failed to send order confirmation email:", error);

@@ -72,6 +72,8 @@ export function CreateFundraiserForm({
 		organizationId: organizationId,
 		venmoEmail: "",
 		venmoUsername: "",
+		zelleRecipient: "",
+		zelleQrUrl: "",
 	});
 
 	// State for pickup events list
@@ -170,7 +172,7 @@ export function CreateFundraiserForm({
 					"Basic Information",
 					"Schedule Times",
 					"Add Items",
-					"Venmo Information",
+					"Payment Information",
 					"Review Fundraiser",
 				]}
 				currentStep={currentStep}>

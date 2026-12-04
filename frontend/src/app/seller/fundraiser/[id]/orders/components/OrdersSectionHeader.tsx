@@ -9,6 +9,9 @@ type Item = z.infer<typeof CompleteItemSchema>;
 
 interface OrdersSectionHeaderProps {
   fundraiserId: string;
+  fundraiserName: string;
+  zelleRecipient?: string | null;
+  zelleQrUrl?: string | null;
   items: Item[];
   token: string;
   isPast: boolean;
@@ -16,6 +19,9 @@ interface OrdersSectionHeaderProps {
 
 export function OrdersSectionHeader({
   fundraiserId,
+  fundraiserName,
+  zelleRecipient,
+  zelleQrUrl,
   items,
   token,
   isPast,
@@ -32,6 +38,9 @@ export function OrdersSectionHeader({
       <h2 className="text-xl font-bold">Orders</h2>
       <ManualOrderModal
         fundraiserId={fundraiserId}
+        fundraiserName={fundraiserName}
+        zelleRecipient={zelleRecipient}
+        zelleQrUrl={zelleQrUrl}
         items={items}
         token={token}
         onOrderCreated={handleOrderCreated}

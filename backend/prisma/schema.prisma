@@ -64,6 +64,10 @@ model Fundraiser {
 
   venmoUsername String? @map("venmo_username")
   venmoEmail    String? @map("venmo_email")
+  // Phone or email buyers send Zelle payments to. Not verified automatically.
+  zelleRecipient String? @map("zelle_recipient")
+  // Optional Zelle QR code image buyers can scan, e.g. while tabling.
+  zelleQrUrl     String? @map("zelle_qr_url")
 
   organization   Organization   @relation(fields: [organizationId], references: [id])
   organizationId String         @map("organization_id") @db.Uuid

@@ -17,6 +17,14 @@ import { toast } from "sonner";
 import { ReferralApprovalModal, ReferralButton } from "./ReferralApprovalModal";
 import { Card, CardContent } from "@/components/ui/card";
 import { mutationFetch } from "@/lib/fetcher";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { ZelleTablingDisplay } from "@/components/custom/ZellePaymentDetails";
 
 export function FundraiserHeader({
   token,
@@ -99,6 +107,29 @@ export function FundraiserHeader({
                 Edit
               </Button>
               <ReferralButton onClick={() => setOpenReferral(true)} />
+              {fundraiser.zelleRecipient && (
+                <Dialog>
+                  <DialogTrigger asChild>
+                    <Button
+                      variant="outline"
+                      className="border-[#6d1ed4] text-[#6d1ed4] hover:bg-[#f3ecfd] hover:text-[#6d1ed4]"
+                    >
+                      Show Zelle QR
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="max-w-xl">
+                    <DialogTitle className="sr-only">Zelle QR code</DialogTitle>
+                    <DialogDescription className="sr-only">
+                      Show this to buyers paying with Zelle in person.
+                    </DialogDescription>
+                    <ZelleTablingDisplay
+                      fundraiserName={fundraiser.name}
+                      recipient={fundraiser.zelleRecipient}
+                      qrUrl={fundraiser.zelleQrUrl}
+                    />
+                  </DialogContent>
+                </Dialog>
+              )}
             </div>
           </div>
         </div>
