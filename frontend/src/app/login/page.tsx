@@ -8,7 +8,7 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const params = await searchParams;
-  const next = sanitizeNextPath(params.next, "/buyer");
+  const next = sanitizeNextPath(params.next, "/buyer/browse");
 
   return (
     <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">

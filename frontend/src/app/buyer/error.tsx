@@ -23,7 +23,7 @@ export default function ErrorPage({
           <div className="flex items-center justify-center space-x-2">
             <Button onClick={reset}>Try again</Button>
             <Button variant="outline" asChild>
-              <Link href="/buyer">Go to buyer home page</Link>
+              <Link href="/buyer/browse">Go to buyer home page</Link>
             </Button>
           </div>
         </div>
