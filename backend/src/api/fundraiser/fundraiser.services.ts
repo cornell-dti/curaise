@@ -483,9 +483,22 @@ export const approveReferral = async (referralId: string) => {
   return referral;
 };
 
-export const deleteReferral = async (referralId: string) => {
-  const referral = await prisma.referral.delete({
-    where: { id: referralId },
+export const deleteReferral = async (
+  referralId: string,
+  deletedById: string
+) => {
+  const referral = await prisma.$transaction(async (tx) => {
+    await tx.order.updateMany({
+      where: { referralId },
+      data: {
+        referralUpdatedAt: new Date(),
+        referralUpdatedById: deletedById,
+      },
+    });
+
+    return tx.referral.delete({
+      where: { id: referralId },
+    });
   });
 
   return referral;

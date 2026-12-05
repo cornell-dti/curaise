@@ -10,8 +10,8 @@ import {
   InvalidOrderReferralError,
   completeOrderPickup,
   undoOrderPickup,
+  isWithinPickupUndoWindow,
 } from "../order.services";
-import { isWithinPickupUndoWindow } from "../order.pickup";
 
 const orderId = "323e4567-e89b-12d3-a456-426614174000";
 const fundraiserId = "423e4567-e89b-12d3-a456-426614174000";
@@ -469,9 +469,9 @@ describe("Order Services", () => {
       [
         "belongs to another fundraiser",
         { fundraiserId: "999e4567-e89b-12d3-a456-426614174000", approved: true },
-        "Referrer is not part of this fundraiser",
+        "Referral ID does not belong to this fundraiser",
       ],
-      ["does not exist", null, "Referrer is not part of this fundraiser"],
+      ["does not exist", null, "Invalid referral ID"],
       [
         "has not been approved",
         { fundraiserId, approved: false },

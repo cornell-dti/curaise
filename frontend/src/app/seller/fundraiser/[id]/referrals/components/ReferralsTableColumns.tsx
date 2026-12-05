@@ -11,14 +11,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ArrowUpDown } from "lucide-react";
 import Link from "next/link";
-import type { ReferralWithStats } from "@/lib/referral-stats";
+import type { ReferralWithQuantities } from "@/lib/referral-stats";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ConfirmedLabel, PendingLabel } from "../../components/StatusLegend";
 import { formatMoney } from "../../analytics/components/insights";
 
 // Referral with calculated order quantities (see computeReferralStats)
-export type ReferralWithQuantities = ReferralWithStats;
+export type { ReferralWithQuantities };
 
 export const CONFIRMED_COLUMN_FOR: Record<string, string> = {
 	pendingOrderCount: "orderCount",

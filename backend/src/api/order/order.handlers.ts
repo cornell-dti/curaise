@@ -12,8 +12,8 @@ import {
   undoOrderPickup,
   updateOrderReferral,
   InvalidOrderReferralError,
+  isWithinPickupUndoWindow,
 } from "./order.services";
-import { isWithinPickupUndoWindow } from "./order.pickup";
 import {
   BasicOrderSchema,
   CompleteOrderSchema,
@@ -159,7 +159,9 @@ export const completeOrderPickupHandler = async (
 
   let completedOrder;
   try {
-    completedOrder = await completeOrderPickup(req.params.id);
+    completedOrder = order.pickedUp
+      ? order
+      : await completeOrderPickup(req.params.id);
   } catch (error) {
     res.status(400).json({
       message:

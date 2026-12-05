@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import Decimal from "decimal.js";
 import { computeReferralStats, type ReferralStatsOrder } from "./referral-stats";
 
 const maya = {
@@ -26,7 +27,7 @@ const order = (
   referral: null,
   paymentStatus: "CONFIRMED",
   pickedUp: false,
-  items: [{ quantity: 2, item: { price: "3.50" } }],
+  items: [{ quantity: 2, item: { price: new Decimal("3.50") } }],
   ...overrides,
 });
 

@@ -229,7 +229,7 @@ describe("Order Router E2E Tests", () => {
         .expect(400);
 
       expect(response.body.message).toBe(
-        "Referrer is not part of this fundraiser"
+        "Referral ID does not belong to this fundraiser"
       );
       expect(prismaMock.order.update).not.toHaveBeenCalled();
     });
@@ -270,6 +270,28 @@ describe("Order Router E2E Tests", () => {
         .expect(400);
 
       expect(response.body.message).toContain("Invalid schema");
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("POST /api/order/:id/complete-pickup", () => {
+    const url = `/api/order/${orderId}/complete-pickup`;
+
+    it("should leave an already picked-up order untouched", async () => {
+      signInAs(adminId);
+      prismaMock.order.findUnique.mockResolvedValue(
+        fullOrder({
+          pickedUp: true,
+          pickedUpAt: new Date("2026-12-01T11:40:00.000Z"),
+        }) as any
+      );
+
+      const response = await request(app)
+        .post(url)
+        .set("Authorization", "Bearer valid-token")
+        .expect(200);
+
+      expect(response.body.data.pickedUp).toBe(true);
       expect(prismaMock.order.update).not.toHaveBeenCalled();
     });
   });

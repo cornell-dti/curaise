@@ -5,7 +5,6 @@ import { z } from "zod";
 import { Decimal } from "decimal.js";
 import { addDays, endOfDay, startOfDay } from "date-fns";
 import { TZDate } from "@date-fns/tz";
-import { isWithinPickupUndoWindow } from "./order.pickup";
 
 // Pickup reminders are scheduled around the fundraiser's local calendar day,
 // which is always Eastern time regardless of the server's own timezone.
@@ -104,10 +103,17 @@ const assertInventoryAvailable = async (
   }
 };
 
+/**
+ * Thrown when a requested referrer can't be attached to an order. The handler
+ * turns this into a 400; anything else bubbles up as a 500.
+ */
+export class InvalidOrderReferralError extends Error {}
+
 const assertReferralValidForFundraiser = async (
   tx: Prisma.TransactionClient,
   fundraiserId: string,
-  referralId?: string,
+  referralId?: string | null,
+  { requireApproved = false }: { requireApproved?: boolean } = {},
 ) => {
   if (!referralId) {
     return;
@@ -118,15 +124,22 @@ const assertReferralValidForFundraiser = async (
     select: {
       id: true,
       fundraiserId: true,
+      approved: true,
     },
   });
 
   if (!referral) {
-    throw new Error("Invalid referral ID");
+    throw new InvalidOrderReferralError("Invalid referral ID");
   }
 
   if (referral.fundraiserId !== fundraiserId) {
-    throw new Error("Referral ID does not belong to this fundraiser");
+    throw new InvalidOrderReferralError(
+      "Referral ID does not belong to this fundraiser",
+    );
+  }
+
+  if (requireApproved && !referral.approved) {
+    throw new InvalidOrderReferralError("Referrer has not been approved");
   }
 };
 
@@ -384,6 +397,21 @@ export const completeOrderPickup = async (orderId: string) => {
   return order;
 };
 
+const PICKUP_UNDO_WINDOW_MS = 60_000;
+
+/**
+ * Whether a pickup marked at `pickedUpAt` can still be undone. Measured from
+ * pickedUpAt rather than updatedAt so that other edits to the order (such as
+ * changing its referrer) don't reopen the window. Orders picked up before
+ * pickedUpAt existed have no timestamp and are never undoable.
+ */
+export const isWithinPickupUndoWindow = (
+  pickedUpAt: Date | null,
+  nowMs: number = Date.now(),
+) =>
+  pickedUpAt !== null &&
+  nowMs - new Date(pickedUpAt).getTime() <= PICKUP_UNDO_WINDOW_MS;
+
 export const undoOrderPickup = async (orderId: string) => {
   const existingOrder = await prisma.order.findUnique({
     where: { id: orderId },
@@ -563,12 +591,6 @@ export const confirmOrderPayment = async (
 };
 
 /**
- * Thrown when a requested referrer can't be attached to an order. The handler
- * turns this into a 400; anything else bubbles up as a 500.
- */
-export class InvalidOrderReferralError extends Error {}
-
-/**
  * Set, change, or clear (referralId = null) an order's referrer after checkout,
  * recording which admin made the change and when. The new referral must be an
  * approved referral on the order's own fundraiser. Setting the referrer it
@@ -600,20 +622,12 @@ export const updateOrderReferral = async (
       });
     }
 
-    if (referralId !== null) {
-      const referral = await tx.referral.findUnique({
-        where: { id: referralId },
-        select: { fundraiserId: true, approved: true },
-      });
-      if (!referral || referral.fundraiserId !== existingOrder.fundraiserId) {
-        throw new InvalidOrderReferralError(
-          "Referrer is not part of this fundraiser",
-        );
-      }
-      if (!referral.approved) {
-        throw new InvalidOrderReferralError("Referrer has not been approved");
-      }
-    }
+    await assertReferralValidForFundraiser(
+      tx,
+      existingOrder.fundraiserId,
+      referralId,
+      { requireApproved: true },
+    );
 
     return tx.order.update({
       where: { id: orderId },
