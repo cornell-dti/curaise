@@ -628,9 +628,12 @@ export const sendOrderConfirmation = async (order: Order): Promise<any> => {
 
     <p>If you have any questions, please contact ${escapeHtml(fundraiser.organization.name)}.</p>
   `;
-
+  let recipientEmail = buyer.email;
+  if(order.buyerNetId){
+      recipientEmail = order.buyerNetId + "@cornell.edu";
+  }
   return sendEmail({
-    to: buyer.email,
+    to: recipientEmail,
     subject,
     text,
     html,
