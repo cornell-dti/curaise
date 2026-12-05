@@ -9,7 +9,8 @@ import {
 	type DragEvent,
 } from "react";
 import Image from "next/image";
-import { uploadImage, deleteImage } from "@/utils/supabase/storage/client";
+import { uploadImage } from "@/utils/supabase/storage/client";
+import { imageFileError } from "@/lib/image-upload";
 import { X, Upload } from "lucide-react";
 import { toast } from "sonner";
 
@@ -44,8 +45,16 @@ function UploadImageComponent({
 		// Check if files are empty
 		if (!files.length) return;
 
-		// Filter for only IMAGE files
-		const imageFiles = files.filter((file) => file.type.startsWith("image/"));
+		// Reject non-image and oversized files, telling the seller why
+		const imageFiles: File[] = [];
+		for (const file of files) {
+			const fileError = imageFileError(file);
+			if (fileError) {
+				toast.error(fileError);
+			} else {
+				imageFiles.push(file);
+			}
+		}
 		if (imageFiles.length === 0) return;
 
 		// For single image upload, only use the first image
@@ -83,6 +92,9 @@ function UploadImageComponent({
 					}
 				} catch (err) {
 					console.error("Error processing image:", err);
+					toast.error(
+						`Error uploading image: ${err instanceof Error ? err.message : "Unknown error"}`
+					);
 				}
 			}
 
@@ -132,30 +144,14 @@ function UploadImageComponent({
 		}
 	};
 
-	const removeUploadedImage = async (indexToRemove: number) => {
-		// Get the full URL that's being removed (for filtering parent state)
+	const removeUploadedImage = (indexToRemove: number) => {
 		const fullUrl = uploadedUrls[indexToRemove];
 
-		// Extract just the path for Supabase deletion
-		let pathToDelete = fullUrl;
-		const folderPos = fullUrl.indexOf(`${folder}/`);
-		if (folderPos !== -1) {
-			// Return everything from "fundraisers/" to the end of the string
-			pathToDelete = fullUrl.substring(folderPos);
-		}
-
-		// Update local state first (update the preview image urls by filtering out the removed image)
-		const newUrls = uploadedUrls.filter((_, index) => index !== indexToRemove);
-		setUploadedUrls(newUrls);
-
-		// Delete the image from Supabase storage using the path
-		const _ = await deleteImage({
-			bucket: "images",
-			path: pathToDelete,
-		});
-
-		// Then update parent component states (update form field values)
-		// Use the full URL for comparison since imageUrls contains full URLs
+		// Update the preview, then the parent form value.
+		// The file is deliberately NOT deleted from storage here: a saved item or
+		// fundraiser may still point at it until the form is saved, and the seller
+		// can still cancel. The parent deletes it after a successful save.
+		setUploadedUrls(uploadedUrls.filter((_, index) => index !== indexToRemove));
 		setImageUrls(imageUrls.filter(Boolean).filter((url) => url !== fullUrl));
 
 		// When an image is uploaded, the value of imageInputRef is set to the image path
