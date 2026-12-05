@@ -29,7 +29,6 @@ interface ManualOrderModalProps {
   items: Item[];
   token: string;
   onOrderCreated: () => void;
-  isPast: boolean;
 }
 
 interface ItemQuantity {
@@ -41,7 +40,6 @@ export function ManualOrderModal({
   items,
   token,
   onOrderCreated,
-  isPast,
 }: ManualOrderModalProps) {
   const [open, setOpen] = useState(false);
   const [quantities, setQuantities] = useState<ItemQuantity>({});
@@ -261,7 +259,9 @@ export function ManualOrderModal({
                     decrement={() => handleQuantityChange(item.id, -1)}
                     isOutOfStock={isUnavailable}
                     disableIncrement={isUnavailable}
-                    isPast={isPast}
+                    // Manual orders stay open after pickup ends (walk-up sales)
+                    isPast={false}
+                    alwaysShowCard
                   />
                 );
               })}

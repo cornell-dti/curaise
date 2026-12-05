@@ -11,14 +11,12 @@ interface OrdersSectionHeaderProps {
   fundraiserId: string;
   items: Item[];
   token: string;
-  isPast: boolean;
 }
 
 export function OrdersSectionHeader({
   fundraiserId,
   items,
   token,
-  isPast,
 }: OrdersSectionHeaderProps) {
   const router = useRouter();
 
@@ -35,7 +33,6 @@ export function OrdersSectionHeader({
         items={items}
         token={token}
         onOrderCreated={handleOrderCreated}
-        isPast={isPast}
       />
     </div>
   );
