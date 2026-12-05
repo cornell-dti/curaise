@@ -1,5 +1,6 @@
 import { prismaMock } from "../../../__tests__";
 import {
+  deleteReferral,
   getReferrerOrderCountsForOrganization,
   getReferrerOrdersForFundraiser,
 } from "../fundraiser.services";
@@ -12,6 +13,32 @@ const otherReferralId = "623e4567-e89b-12d3-a456-426614174001";
 const organizationId = "223e4567-e89b-12d3-a456-426614174000";
 
 describe("Referrer services", () => {
+  describe("deleteReferral", () => {
+    it("stamps the referrer's orders with who removed them before deleting", async () => {
+      const adminId = "123e4567-e89b-12d3-a456-426614174000";
+      prismaMock.$transaction.mockImplementation(((callback: any) =>
+        callback(prismaMock)) as any);
+      prismaMock.order.updateMany.mockResolvedValue({ count: 2 });
+      prismaMock.referral.delete.mockResolvedValue({ id: referralId } as any);
+
+      await deleteReferral(referralId, adminId);
+
+      expect(prismaMock.order.updateMany).toHaveBeenCalledWith({
+        where: { referralId },
+        data: {
+          referralUpdatedAt: expect.any(Date),
+          referralUpdatedById: adminId,
+        },
+      });
+      expect(prismaMock.referral.delete).toHaveBeenCalledWith({
+        where: { id: referralId },
+      });
+      expect(
+        prismaMock.order.updateMany.mock.invocationCallOrder[0]
+      ).toBeLessThan(prismaMock.referral.delete.mock.invocationCallOrder[0]);
+    });
+  });
+
   describe("getReferrerOrdersForFundraiser", () => {
     it("returns null when this person has no referral on the fundraiser", async () => {
       prismaMock.referral.findUnique.mockResolvedValue(null);

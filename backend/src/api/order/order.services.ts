@@ -103,10 +103,17 @@ const assertInventoryAvailable = async (
   }
 };
 
+/**
+ * Thrown when a requested referrer can't be attached to an order. The handler
+ * turns this into a 400; anything else bubbles up as a 500.
+ */
+export class InvalidOrderReferralError extends Error {}
+
 const assertReferralValidForFundraiser = async (
   tx: Prisma.TransactionClient,
   fundraiserId: string,
-  referralId?: string,
+  referralId?: string | null,
+  { requireApproved = false }: { requireApproved?: boolean } = {},
 ) => {
   if (!referralId) {
     return;
@@ -117,74 +124,86 @@ const assertReferralValidForFundraiser = async (
     select: {
       id: true,
       fundraiserId: true,
+      approved: true,
     },
   });
 
   if (!referral) {
-    throw new Error("Invalid referral ID");
+    throw new InvalidOrderReferralError("Invalid referral ID");
   }
 
   if (referral.fundraiserId !== fundraiserId) {
-    throw new Error("Referral ID does not belong to this fundraiser");
+    throw new InvalidOrderReferralError(
+      "Referral ID does not belong to this fundraiser",
+    );
+  }
+
+  if (requireApproved && !referral.approved) {
+    throw new InvalidOrderReferralError("Referrer has not been approved");
   }
 };
 
-export const getOrder = async (orderId: string) => {
-  const order = await prisma.order.findUnique({
-    where: { id: orderId },
-    include: {
-      buyer: true,
-      fundraiser: {
+// Full order shape for the order details page (CompleteOrderSchema). Also
+// used after editing the referrer so the response matches a fresh GET.
+const orderWithReferralInclude = {
+  buyer: true,
+  fundraiser: {
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      published: true,
+      goalAmount: true,
+      imageUrls: true,
+      buyingStartsAt: true,
+      buyingEndsAt: true,
+      organization: {
         select: {
           id: true,
           name: true,
           description: true,
-          published: true,
-          goalAmount: true,
-          imageUrls: true,
-          buyingStartsAt: true,
-          buyingEndsAt: true,
-          organization: {
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              authorized: true,
-              logoUrl: true,
-              admins: {
-                select: { id: true },
-              },
-            },
-          },
-          pickupEvents: {
-            orderBy: {
-              startsAt: "asc",
-            },
+          authorized: true,
+          logoUrl: true,
+          admins: {
+            select: { id: true },
           },
         },
       },
-      items: {
-        select: {
-          quantity: true,
-          item: {
-            select: {
-              id: true,
-              name: true,
-              description: true,
-              price: true,
-              imageUrl: true,
-              offsale: true,
-              category: true,
-            },
-          },
-        },
-      },
-      referral: {
-        include: {
-          referrer: true,
+      pickupEvents: {
+        orderBy: {
+          startsAt: "asc",
         },
       },
     },
+  },
+  items: {
+    select: {
+      quantity: true,
+      item: {
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          price: true,
+          imageUrl: true,
+          offsale: true,
+          category: true,
+        },
+      },
+    },
+  },
+  referral: {
+    include: {
+      referrer: true,
+    },
+  },
+  referralUpdatedBy: true,
+} satisfies Prisma.OrderInclude;
+
+export const getOrder = async (orderId: string) => {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: orderWithReferralInclude,
   });
 
   return order;
@@ -217,6 +236,7 @@ export const createOrder = async (
           paymentStatus:
             orderBody.payment_method === "VENMO" ? "PENDING" : "UNVERIFIABLE",
           pickedUp: orderBody.markAsPickedUp === true,
+          pickedUpAt: orderBody.markAsPickedUp === true ? new Date() : null,
           buyerName: orderBody.buyerName,
           buyerNetId: orderBody.buyerNetId,
           buyer: { connect: { id: orderBody.buyerId } },
@@ -317,6 +337,7 @@ export const completeOrderPickup = async (orderId: string) => {
         where: { id: orderId },
         data: {
           pickedUp: true,
+          pickedUpAt: new Date(),
         },
         include: {
           buyer: true,
@@ -376,13 +397,28 @@ export const completeOrderPickup = async (orderId: string) => {
   return order;
 };
 
+const PICKUP_UNDO_WINDOW_MS = 60_000;
+
+/**
+ * Whether a pickup marked at `pickedUpAt` can still be undone. Measured from
+ * pickedUpAt rather than updatedAt so that other edits to the order (such as
+ * changing its referrer) don't reopen the window. Orders picked up before
+ * pickedUpAt existed have no timestamp and are never undoable.
+ */
+export const isWithinPickupUndoWindow = (
+  pickedUpAt: Date | null,
+  nowMs: number = Date.now(),
+) =>
+  pickedUpAt !== null &&
+  nowMs - new Date(pickedUpAt).getTime() <= PICKUP_UNDO_WINDOW_MS;
+
 export const undoOrderPickup = async (orderId: string) => {
   const existingOrder = await prisma.order.findUnique({
     where: { id: orderId },
     select: {
       id: true,
       pickedUp: true,
-      updatedAt: true,
+      pickedUpAt: true,
       fundraiser: { select: { id: true } },
       paymentStatus: true,
     },
@@ -391,16 +427,14 @@ export const undoOrderPickup = async (orderId: string) => {
   // If order doesn't exist, or isn't picked up already
   if (!existingOrder || !existingOrder.pickedUp) return null;
 
-  const nowMs = Date.now();
-  const pickedUpAtMs = new Date(existingOrder.updatedAt).getTime();
-  const elapsedMs = nowMs - pickedUpAtMs;
-  // After 1 minute, order can no longer be undone
-  if (elapsedMs > 60_000) return null;
+  // After 1 minute from being marked picked up, it can no longer be undone
+  if (!isWithinPickupUndoWindow(existingOrder.pickedUpAt)) return null;
 
   const order = await prisma.order.update({
     where: { id: orderId },
     data: {
       pickedUp: false,
+      pickedUpAt: null,
     },
     include: {
       buyer: true,
@@ -554,6 +588,60 @@ export const confirmOrderPayment = async (
   );
 
   return order;
+};
+
+/**
+ * Set, change, or clear (referralId = null) an order's referrer after checkout,
+ * recording which admin made the change and when. The new referral must be an
+ * approved referral on the order's own fundraiser. Setting the referrer it
+ * already has is a no-op, so the audit fields only move on a real change.
+ *
+ * Referral counts in the seller referrals table are derived from
+ * Order.referralId, so they follow automatically.
+ */
+export const updateOrderReferral = async (
+  orderId: string,
+  referralId: string | null,
+  updatedById: string,
+) => {
+  return prisma.$transaction(async (tx) => {
+    const existingOrder = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, fundraiserId: true, referralId: true },
+    });
+    if (!existingOrder) {
+      throw new InvalidOrderReferralError("Order not found");
+    }
+
+    // Nothing to change. Checked before validation so an order that was
+    // credited at checkout to a still-pending referrer can be left as is.
+    if (existingOrder.referralId === referralId) {
+      return tx.order.findUniqueOrThrow({
+        where: { id: orderId },
+        include: orderWithReferralInclude,
+      });
+    }
+
+    await assertReferralValidForFundraiser(
+      tx,
+      existingOrder.fundraiserId,
+      referralId,
+      { requireApproved: true },
+    );
+
+    return tx.order.update({
+      where: { id: orderId },
+      data: {
+        referral:
+          referralId === null
+            ? { disconnect: true }
+            : { connect: { id: referralId } },
+        referralUpdatedAt: new Date(),
+        referralUpdatedBy: { connect: { id: updatedById } },
+      },
+      include: orderWithReferralInclude,
+    });
+  });
 };
 
 /**

@@ -11,25 +11,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ArrowUpDown } from "lucide-react";
 import Link from "next/link";
-import { z } from "zod";
-import { ReferralSchema } from "common/schemas/fundraiser";
+import type { ReferralWithQuantities } from "@/lib/referral-stats";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ConfirmedLabel, PendingLabel } from "../../components/StatusLegend";
 import { formatMoney } from "../../analytics/components/insights";
 
-// Extended referral type with calculated order quantities
-type Referral = z.infer<typeof ReferralSchema>;
-
-export interface ReferralWithQuantities extends Referral {
-	orderCount: number;
-	amountRaised: number;
-	pendingOrderCount: number;
-	pendingAmount: number;
-	totalAmount: number;
-	// Every order credited to this referrer, including unpaid ones
-	attributedOrderCount: number;
-}
+// Referral with calculated order quantities (see computeReferralStats)
+export type { ReferralWithQuantities };
 
 export const CONFIRMED_COLUMN_FOR: Record<string, string> = {
 	pendingOrderCount: "orderCount",

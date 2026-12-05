@@ -6,6 +6,11 @@ import {
   confirmOrderPayment,
   recordOrderPaymentMismatch,
   getUnremindedUnpaidOrders,
+  updateOrderReferral,
+  InvalidOrderReferralError,
+  completeOrderPickup,
+  undoOrderPickup,
+  isWithinPickupUndoWindow,
 } from "../order.services";
 
 const orderId = "323e4567-e89b-12d3-a456-426614174000";
@@ -111,6 +116,97 @@ describe("Order Services", () => {
           }),
         })
       );
+    });
+  });
+
+  describe("pickedUpAt", () => {
+    const itemId = "523e4567-e89b-12d3-a456-426614174000";
+    const now = new Date("2026-12-01T12:00:00.000Z");
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now, doNotFake: ["nextTick", "setImmediate"] });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("createOrder stamps pickedUpAt only when marked as picked up", async () => {
+      prismaMock.item.findMany.mockResolvedValue([
+        { id: itemId, limit: null, name: "Cookie" },
+      ] as any);
+      (prismaMock.orderItems.groupBy as unknown as jest.Mock).mockResolvedValue(
+        []
+      );
+      prismaMock.order.create.mockResolvedValue(
+        createMockOrder({ id: orderId }) as any
+      );
+      const base = {
+        fundraiserId,
+        items: [{ itemId, quantity: 1 }],
+        payment_method: "OTHER" as const,
+        buyerId: "123e4567-e89b-12d3-a456-426614174000",
+      };
+
+      await createOrder({ ...base, markAsPickedUp: true });
+      expect(prismaMock.order.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ pickedUp: true, pickedUpAt: now }),
+        })
+      );
+
+      await createOrder(base);
+      expect(prismaMock.order.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ pickedUp: false, pickedUpAt: null }),
+        })
+      );
+    });
+
+    it("completeOrderPickup stamps pickedUpAt", async () => {
+      prismaMock.order.findUnique.mockResolvedValue({
+        id: orderId,
+        paymentStatus: "CONFIRMED",
+        pickedUp: false,
+        buyerName: null,
+        items: [],
+      } as any);
+      prismaMock.order.update.mockResolvedValue({
+        ...createMockOrder({ id: orderId, pickedUp: true, pickedUpAt: now }),
+        fundraiser: { id: fundraiserId },
+        items: [],
+      } as any);
+
+      await completeOrderPickup(orderId);
+
+      expect(prismaMock.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { pickedUp: true, pickedUpAt: now },
+        })
+      );
+    });
+
+    it("undoOrderPickup ignores updatedAt and uses pickedUpAt", async () => {
+      // Referrer edited just now (updatedAt), but picked up an hour ago.
+      prismaMock.order.findUnique.mockResolvedValue({
+        id: orderId,
+        pickedUp: true,
+        pickedUpAt: new Date(now.getTime() - 60 * 60_000),
+        updatedAt: now,
+        fundraiser: { id: fundraiserId },
+        paymentStatus: "CONFIRMED",
+      } as any);
+
+      await expect(undoOrderPickup(orderId)).resolves.toBeNull();
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+
+    it("isWithinPickupUndoWindow is true up to one minute after pickup", () => {
+      const nowMs = now.getTime();
+      expect(isWithinPickupUndoWindow(new Date(nowMs - 30_000), nowMs)).toBe(true);
+      expect(isWithinPickupUndoWindow(new Date(nowMs - 60_000), nowMs)).toBe(true);
+      expect(isWithinPickupUndoWindow(new Date(nowMs - 60_001), nowMs)).toBe(false);
+      expect(isWithinPickupUndoWindow(null, nowMs)).toBe(false);
     });
   });
 
@@ -264,6 +360,144 @@ describe("Order Services", () => {
         },
       });
       expect(result).toEqual(mismatchedOrder);
+    });
+  });
+
+  describe("updateOrderReferral", () => {
+    const adminId = "123e4567-e89b-12d3-a456-426614174000";
+    const referralId = "623e4567-e89b-12d3-a456-426614174000";
+    const otherReferralId = "623e4567-e89b-12d3-a456-426614174001";
+
+    const mockExistingOrder = (currentReferralId: string | null) =>
+      prismaMock.order.findUnique.mockResolvedValue({
+        id: orderId,
+        fundraiserId,
+        referralId: currentReferralId,
+      } as any);
+
+    const mockReferral = (
+      referral: { fundraiserId: string; approved: boolean } | null
+    ) => prismaMock.referral.findUnique.mockResolvedValue(referral as any);
+
+    beforeEach(() => {
+      prismaMock.order.update.mockResolvedValue(
+        createMockOrder({ id: orderId }) as any
+      );
+      prismaMock.order.findUniqueOrThrow.mockResolvedValue(
+        createMockOrder({ id: orderId }) as any
+      );
+    });
+
+    it("should attach a referrer to an order that had none and record who did it", async () => {
+      mockExistingOrder(null);
+      mockReferral({ fundraiserId, approved: true });
+
+      await updateOrderReferral(orderId, referralId, adminId);
+
+      expect(prismaMock.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: orderId },
+          data: {
+            referral: { connect: { id: referralId } },
+            referralUpdatedAt: expect.any(Date),
+            referralUpdatedBy: { connect: { id: adminId } },
+          },
+        })
+      );
+    });
+
+    it("should change an existing referrer to another one", async () => {
+      mockExistingOrder(otherReferralId);
+      mockReferral({ fundraiserId, approved: true });
+
+      await updateOrderReferral(orderId, referralId, adminId);
+
+      expect(prismaMock.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            referral: { connect: { id: referralId } },
+          }),
+        })
+      );
+    });
+
+    it("should clear the referrer when referralId is null", async () => {
+      mockExistingOrder(referralId);
+
+      await updateOrderReferral(orderId, null, adminId);
+
+      expect(prismaMock.referral.findUnique).not.toHaveBeenCalled();
+      expect(prismaMock.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            referral: { disconnect: true },
+            referralUpdatedBy: { connect: { id: adminId } },
+          }),
+        })
+      );
+    });
+
+    it("should not touch the order or audit fields when the referrer is unchanged", async () => {
+      mockExistingOrder(referralId);
+      mockReferral({ fundraiserId, approved: true });
+
+      await updateOrderReferral(orderId, referralId, adminId);
+
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+      expect(prismaMock.order.findUniqueOrThrow).toHaveBeenCalled();
+    });
+
+    it("should leave a checkout referrer that is still pending approval in place when unchanged", async () => {
+      mockExistingOrder(referralId);
+      mockReferral({ fundraiserId, approved: false });
+
+      await expect(
+        updateOrderReferral(orderId, referralId, adminId)
+      ).resolves.toBeDefined();
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+
+    it("should not touch the order when clearing an order that has no referrer", async () => {
+      mockExistingOrder(null);
+
+      await updateOrderReferral(orderId, null, adminId);
+
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "belongs to another fundraiser",
+        { fundraiserId: "999e4567-e89b-12d3-a456-426614174000", approved: true },
+        "Referral ID does not belong to this fundraiser",
+      ],
+      ["does not exist", null, "Invalid referral ID"],
+      [
+        "has not been approved",
+        { fundraiserId, approved: false },
+        "Referrer has not been approved",
+      ],
+    ])(
+      "should reject a referral that %s",
+      async (_, referral, expectedMessage) => {
+        mockExistingOrder(null);
+        mockReferral(referral);
+
+        const promise = updateOrderReferral(orderId, referralId, adminId);
+
+        await expect(promise).rejects.toBeInstanceOf(InvalidOrderReferralError);
+        await expect(promise).rejects.toThrow(expectedMessage);
+        expect(prismaMock.order.update).not.toHaveBeenCalled();
+      }
+    );
+
+    it("should reject when the order does not exist", async () => {
+      prismaMock.order.findUnique.mockResolvedValue(null);
+
+      await expect(
+        updateOrderReferral(orderId, referralId, adminId)
+      ).rejects.toThrow("Order not found");
+      expect(prismaMock.order.update).not.toHaveBeenCalled();
     });
   });
 

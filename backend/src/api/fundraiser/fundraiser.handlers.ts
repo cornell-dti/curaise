@@ -841,7 +841,10 @@ export const deleteReferralHandler = async (
   }
 
   // Delete referral
-  const deletedReferral = await deleteReferral(req.params.referralId);
+  const deletedReferral = await deleteReferral(
+    req.params.referralId,
+    res.locals.user!.id
+  );
   if (!deletedReferral) {
     res.status(500).json({ message: "Failed to delete referral" });
     return;
